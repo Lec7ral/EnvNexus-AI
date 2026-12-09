@@ -36,7 +36,9 @@ $taskEnvironmentNames = @(
     'ENVNEXUS_AI_DATA_ROOT','TEMP','TMP','PIP_CACHE_DIR','PIP_CONFIG_FILE','PIP_NO_INDEX',
     'PIP_DISABLE_PIP_VERSION_CHECK','PYTHONUSERBASE','PYTHONPYCACHEPREFIX',
     'PYTHONHOME','PYTHONPATH','PYTHONSTARTUP','XDG_CACHE_HOME','UV_CACHE_DIR',
-    'PIP_TARGET','PIP_PREFIX','PIP_ROOT','PIP_USER','PIP_LOG','HOME','USERPROFILE','PYTHONIOENCODING'
+    'PIP_TARGET','PIP_PREFIX','PIP_ROOT','PIP_USER','PIP_LOG','HOME','USERPROFILE','PYTHONIOENCODING',
+    'DOTNET_CLI_HOME','DOTNET_SKIP_FIRST_TIME_EXPERIENCE','DOTNET_CLI_TELEMETRY_OPTOUT','DOTNET_NOLOGO',
+    'NUGET_PACKAGES','GRADLE_USER_HOME','ANDROID_USER_HOME'
 )
 $taskPreviousEnvironment = @{}
 foreach ($taskName in $taskEnvironmentNames) {
@@ -108,7 +110,7 @@ function Get-UserEnvironmentFingerprint {
 }
 
 function Set-TemporaryEnvironment([string]$Directory) {
-    foreach ($taskChild in @('tmp','pip-cache','user-base','pycache','xdg','uv','sentinels','fake-home','clean-home','untrusted','trusted')) { New-RunDirectory (Join-Path $Directory $taskChild) }
+    foreach ($taskChild in @('tmp','pip-cache','user-base','pycache','xdg','uv','dotnet','nuget','gradle','android','sentinels','fake-home','clean-home','untrusted','trusted')) { New-RunDirectory (Join-Path $Directory $taskChild) }
     $script:taskUntrustedDirectory = Assert-RunChildPath (Join-Path $Directory 'untrusted')
     $script:taskTrustedDirectory = Assert-RunChildPath (Join-Path $Directory 'trusted')
     $script:taskCleanHome = Assert-RunChildPath (Join-Path $Directory 'clean-home')
@@ -133,6 +135,13 @@ function Set-TemporaryEnvironment([string]$Directory) {
         PYTHONPYCACHEPREFIX=(Join-Path $Directory 'pycache'); PYTHONHOME=$null; PYTHONPATH=$null; PYTHONSTARTUP=$null
         XDG_CACHE_HOME=(Join-Path $Directory 'xdg'); UV_CACHE_DIR=(Join-Path $Directory 'uv')
         HOME=$taskFakeHome; USERPROFILE=$taskFakeHome; PYTHONIOENCODING='utf-8'
+        # The application refreshes the environment after installing and probes
+        # tools already on PATH (for example dotnet.exe). Keep each tool's
+        # first-run state out of the fake home so only Python setup is reported.
+        DOTNET_CLI_HOME=(Join-Path $Directory 'dotnet')
+        DOTNET_SKIP_FIRST_TIME_EXPERIENCE='1'; DOTNET_CLI_TELEMETRY_OPTOUT='1'; DOTNET_NOLOGO='1'
+        NUGET_PACKAGES=(Join-Path $Directory 'nuget'); GRADLE_USER_HOME=(Join-Path $Directory 'gradle')
+        ANDROID_USER_HOME=(Join-Path $Directory 'android')
         PIP_TARGET=(Join-Path $taskSentinels 'pip-target'); PIP_PREFIX=(Join-Path $taskSentinels 'pip-prefix')
         PIP_ROOT=(Join-Path $taskSentinels 'pip-root'); PIP_USER=(Join-Path $taskSentinels 'pip-user'); PIP_LOG=(Join-Path $taskSentinels 'pip.log')
     }
