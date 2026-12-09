@@ -493,18 +493,14 @@ fn should_scan_disk_entry(root: &Path, path: &Path) -> bool {
 }
 
 fn supported_disk_candidate(descriptor: &ToolDescriptor, executable: &Path) -> bool {
-    if descriptor.id == "python"
+    !(descriptor.id == "python"
         && executable
             .parent()
             .is_some_and(|parent| parent.ends_with("Scripts"))
         && executable
             .parent()
             .and_then(Path::parent)
-            .is_some_and(|root| root.join("pyvenv.cfg").is_file())
-    {
-        return false;
-    }
-    true
+            .is_some_and(|root| root.join("pyvenv.cfg").is_file()))
 }
 
 fn read_discovered_manifest(path: &Path) -> Option<InstallManifest> {
