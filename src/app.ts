@@ -3,6 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { exit } from "@tauri-apps/plugin-process";
 import { check, type Update } from "@tauri-apps/plugin-updater";
+import { getStoredWebLanguage, isTauriRuntime } from "./web-backend";
 import {
   readMainScrollPosition,
   restoreMainScrollPosition,
@@ -21,7 +22,7 @@ import {
 import { previewInstallationEnvironment } from "./install-followup";
 import { aiProviderIcon } from "./ai-icons";
 import { toolBrandIcon } from "./brand-icons";
-import { localizeUi } from "./i18n";
+import { localizeUi, translateText } from "./i18n";
 import {
   getStoredNavigation,
   storeNavigation,
@@ -196,6 +197,17 @@ function icon(name: keyof typeof icons, size = 18): string {
   return node.outerHTML;
 }
 
+function currentLanguage(): AppLanguage {
+  return (
+    state.appPreferences?.language ??
+    (isTauriRuntime() ? "zh-CN" : getStoredWebLanguage())
+  );
+}
+
+function tr(text: string): string {
+  return translateText(text, currentLanguage());
+}
+
 function renderToolBrand(toolId: string, fallback: string, size = 26): string {
   return toolBrandIcon(toolId, size) || escapeHtml(fallback);
 }
@@ -289,7 +301,7 @@ function renderShell(): string {
       : state.applicationUpdate?.phase === "error"
         ? `当前版本 ${currentAppVersion}，点击进入设置重试。`
         : `EnvNexus AI ${currentAppVersion}`;
-  const updateIndicatorLabel = `${updateIndicatorTitle}。${updateIndicatorDetail}`;
+  const updateIndicatorLabel = `${tr(updateIndicatorTitle)}${currentLanguage() === "es-ES" ? ". " : "。"}${tr(updateIndicatorDetail)}`;
   const score = healthScore(scan);
   return `
     <div class="app-shell">
@@ -401,7 +413,7 @@ function renderDashboard(score: number): string {
         ${icon("Clock3", 16)}
         <span>${
           scan
-            ? `上次扫描 ${new Date(scan.scanFinishedAt).toLocaleString(state.appPreferences?.language ?? "zh-CN")}${state.scanStale ? " · 环境已变更，等待手动重扫" : ""}`
+            ? `上次扫描 ${new Date(scan.scanFinishedAt).toLocaleString(currentLanguage())}${state.scanStale ? " · 环境已变更，等待手动重扫" : ""}`
             : "尚未扫描；EnvNexus AI 不会在启动时自动扫描"
         }</span>
       </div>
@@ -712,7 +724,7 @@ function renderToolDetail(): string {
           <p class="catalog-install-note">默认展示全部发布版本；每个版本会注明安装支持情况。安装完成后仍需确认默认版本计划以配置环境变量。</p>
           ${
             catalog
-              ? `<div class="source-proof ${catalog.cached ? "cached" : ""}">${icon(catalog.cached ? "Database" : "BadgeCheck", 15)}<span>${escapeHtml(catalog.sourceName)}${catalog.cached ? " · 本地缓存，过期后后台更新" : ""}</span><time>${new Date(catalog.fetchedAt).toLocaleString(state.appPreferences?.language ?? "zh-CN")}</time></div>
+              ? `<div class="source-proof ${catalog.cached ? "cached" : ""}">${icon(catalog.cached ? "Database" : "BadgeCheck", 15)}<span>${escapeHtml(catalog.sourceName)}${catalog.cached ? " · 本地缓存，过期后后台更新" : ""}</span><time>${new Date(catalog.fetchedAt).toLocaleString(currentLanguage())}</time></div>
                  ${renderCatalogControls(catalogPreferences)}
                  <div data-catalog-results>${renderCatalogVersions(tool.id, catalog, catalogPreferences)}</div>`
               : `<div class="drawer-empty">${icon("CloudDownload", 28)}<span>点击“查询官方源”获取实时版本；安装前请先设置页面上方的默认安装目录。</span></div>`
@@ -758,7 +770,7 @@ function renderCatalogVersions(toolId: string, catalog: VersionCatalog, preferen
     const notes = officialReleaseUrl(version.notesUrl);
     const publishedAt = version.publishedAt ? Date.parse(version.publishedAt) : NaN;
     const published = Number.isFinite(publishedAt)
-      ? new Date(publishedAt).toLocaleDateString(state.appPreferences?.language ?? "zh-CN", { timeZone: "UTC" })
+      ? new Date(publishedAt).toLocaleDateString(currentLanguage(), { timeZone: "UTC" })
       : "发布日期未知";
     const title = reason ?? (installRoot ? "生成安装计划" : "请先在页面上方设置安装目录");
     const channel = ({ stable: "稳定版", preview: "预览版", archive: "历史归档", current: "Current", lts: "LTS" } as Record<string, string>)[version.channel.toLowerCase()] ?? version.channel;
@@ -801,7 +813,7 @@ function renderChanges(): string {
                   .map(
                     (backup) => `
                       <article>
-                        <div><strong>${new Date(backup.createdAt).toLocaleString(state.appPreferences?.language ?? "zh-CN")}</strong><span>${backup.variableCount} 个用户变量</span><code>${escapeHtml(backup.operationId.slice(0, 12))}</code></div>
+                        <div><strong>${new Date(backup.createdAt).toLocaleString(currentLanguage())}</strong><span>${backup.variableCount} 个用户变量</span><code>${escapeHtml(backup.operationId.slice(0, 12))}</code></div>
                         <button class="secondary-button" data-restore-backup="${encodeURIComponent(backup.id)}">预览恢复</button>
                       </article>`,
                   )
@@ -857,7 +869,7 @@ function renderDiagnostics(): string {
                   (entry) => `
                     <div class="log-line">
                       <span>${escapeHtml(entry.level)}</span>
-                      <time>${new Date(entry.timestamp).toLocaleString(state.appPreferences?.language ?? "zh-CN")}</time>
+                      <time>${new Date(entry.timestamp).toLocaleString(currentLanguage())}</time>
                       <p>${escapeHtml(entry.event)}<br><code class="path-text" lang="en-US" dir="ltr">${escapeHtml(entry.path)}</code></p>
                     </div>`,
                 )
@@ -1061,6 +1073,7 @@ function renderSettings(): string {
             <option value="zh-CN" ${preferences.language === "zh-CN" ? "selected" : ""}>简体中文</option>
             <option value="zh-TW" ${preferences.language === "zh-TW" ? "selected" : ""}>繁體中文</option>
             <option value="en-US" ${preferences.language === "en-US" ? "selected" : ""}>English</option>
+            <option value="es-ES" ${preferences.language === "es-ES" ? "selected" : ""}>Español</option>
             <option value="ja-JP" ${preferences.language === "ja-JP" ? "selected" : ""}>日本語</option>
             <option value="ko-KR" ${preferences.language === "ko-KR" ? "selected" : ""}>한국어</option>
           </select>
@@ -1235,7 +1248,7 @@ function renderAiSettings(): string {
         </div>
         <label>
           <span>显示名称</span>
-          <input id="ai-display-name" value="${escapeHtml(provider.displayName)}" autocomplete="off">
+          <input id="ai-display-name" value="${escapeHtml(tr(provider.displayName))}" autocomplete="off">
         </label>
         <label>
           <span>API 协议</span>
@@ -1421,7 +1434,7 @@ function renderAiAnalysisModal(analysis: AiDiagnosticAnalysis): string {
     <div class="overlay plan-overlay">
       <section class="plan-modal panel ai-analysis-modal" role="dialog" aria-modal="true" aria-label="AI 诊断分析">
         <header class="plan-header">
-          <div><p class="eyebrow">AI DIAGNOSTIC ANALYSIS</p><h2>${escapeHtml(analysis.issueCode)}</h2><p>${escapeHtml(analysis.providerName)} · ${escapeHtml(analysis.model)} · ${new Date(analysis.generatedAt).toLocaleString(state.appPreferences?.language ?? "zh-CN")}</p></div>
+          <div><p class="eyebrow">AI DIAGNOSTIC ANALYSIS</p><h2>${escapeHtml(analysis.issueCode)}</h2><p>${escapeHtml(analysis.providerName)} · ${escapeHtml(analysis.model)} · ${new Date(analysis.generatedAt).toLocaleString(currentLanguage())}</p></div>
           <button class="icon-button" id="close-ai-analysis">${icon("X")}</button>
         </header>
         <div class="ai-analysis-body">
@@ -1471,7 +1484,7 @@ function renderPlanModal(plan: OperationPlan): string {
         <footer class="plan-footer">
           ${
             !state.applying
-              ? `<span>${icon("LockKeyhole", 14)} 计划将在 ${new Date(plan.expiresAt).toLocaleTimeString("zh-CN")} 过期</span><div><button class="secondary-button" id="cancel-plan">${installationActivation ? "仅保留安装" : "取消"}</button><button class="primary-button" id="confirm-plan" ${plan.requiresElevation ? "disabled" : ""}>${icon("ShieldCheck", 16)} 确认并执行</button></div>`
+              ? `<span>${icon("LockKeyhole", 14)} 计划将在 ${new Date(plan.expiresAt).toLocaleTimeString(currentLanguage())} 过期</span><div><button class="secondary-button" id="cancel-plan">${installationActivation ? "仅保留安装" : "取消"}</button><button class="primary-button" id="confirm-plan" ${plan.requiresElevation ? "disabled" : ""}>${icon("ShieldCheck", 16)} 确认并执行</button></div>`
               : `<span>${icon("Info", 14)} 可继续使用应用或最小化到托盘；退出应用会中止任务</span><div><button class="primary-button" id="minimize-operation">${icon("Minimize2", 16)} 后台运行</button></div>`
           }
         </footer>
@@ -1543,7 +1556,7 @@ function bindCatalogControls(root: HTMLElement): void {
     results.innerHTML = renderCatalogVersions(toolId, catalog, preferences);
     const count = root.querySelector<HTMLElement>("[data-catalog-count]");
     if (count) count.textContent = renderCatalogCount(catalog, preferences);
-    localizeUi(results, state.appPreferences?.language ?? "zh-CN");
+    localizeUi(results, currentLanguage());
     bindCatalogResultActions(root);
   };
   root.querySelector<HTMLInputElement>("[data-catalog-query]")?.addEventListener("input", (event) => {
@@ -1616,7 +1629,7 @@ function bindEvents(root: HTMLElement): void {
         root.querySelector<HTMLInputElement>("#app-launch-at-login")?.checked ?? false,
       language:
         (root.querySelector<HTMLSelectElement>("#app-language")?.value as AppLanguage) ??
-        "zh-CN",
+        currentLanguage(),
     };
     try {
       state.appPreferences = await backend.saveAppPreferences(preferences);
@@ -1666,13 +1679,20 @@ function bindEvents(root: HTMLElement): void {
   });
   root.querySelector("#select-terminal-command-directory")?.addEventListener("click", async () => {
     const input = root.querySelector<HTMLInputElement>("#terminal-command-directory");
-    const selected = await open({
-      directory: true,
-      multiple: false,
-      defaultPath: input?.value || state.terminalCommands?.directory,
-      title: "选择 EnvNexus AI 命令脚本保存目录",
-    });
-    if (typeof selected === "string" && input) input.value = selected;
+    const selected = isTauriRuntime()
+      ? await open({
+          directory: true,
+          multiple: false,
+          defaultPath: input?.value || state.terminalCommands?.directory,
+          title: tr("选择 EnvNexus AI 命令脚本保存目录"),
+        })
+      : window.prompt(
+          tr("请输入 EnvNexus AI 命令脚本保存目录："),
+          input?.value || state.terminalCommands?.directory || "",
+        );
+    if (typeof selected === "string" && selected.trim() && input) {
+      input.value = selected.trim();
+    }
   });
   root.querySelector("#terminal-command-directory")?.addEventListener("keydown", (event) => {
     if ((event as KeyboardEvent).key !== "Enter") return;
@@ -1791,7 +1811,7 @@ function bindEvents(root: HTMLElement): void {
     const providerId = state.selectedAiProviderId ?? state.aiSettings?.activeProviderId;
     if (
       !providerId ||
-      !window.confirm("删除该厂商由 Windows DPAPI 加密保存的 API Key？")
+      !window.confirm(tr("删除该厂商由 Windows DPAPI 加密保存的 API Key？"))
     ) {
       return;
     }
@@ -1859,7 +1879,7 @@ function bindEvents(root: HTMLElement): void {
         state.notice = "命令已复制到剪贴板。";
         render();
       } catch {
-        window.prompt("请复制下面的命令：", command);
+        window.prompt(tr("请复制下面的命令："), command);
       }
     });
   });
@@ -1889,7 +1909,9 @@ function bindEvents(root: HTMLElement): void {
       return;
     }
     const confirmed = window.confirm(
-      `将诊断证据、本机架构、相关工具版本、保存目录和版本管理器信息发送到 ${activeAi.displayName} / ${activeAi.selectedModel}。\n\nAPI Key 不会包含在提示词中。是否继续？`,
+      tr(
+        `将诊断证据、本机架构、相关工具版本、保存目录和版本管理器信息发送到 ${activeAi.displayName} / ${activeAi.selectedModel}。\n\nAPI Key 不会包含在提示词中。是否继续？`,
+      ),
     );
     if (!confirmed) return;
     state.diagnosticGuidance = undefined;
@@ -1933,9 +1955,11 @@ function bindEvents(root: HTMLElement): void {
       ].find((candidate) => candidate.code === decodeURIComponent(issueCode));
       if (!issue) return;
       const confirmed = window.confirm(
-        `将以下内容发送到 ${activeAi.displayName} / ${activeAi.selectedModel}：\n\n` +
-          `诊断标题、描述、证据路径，以及已识别的版本管理器信息。\n\n` +
-          `API Key 不会包含在提示词中。是否继续？`,
+        tr(
+          `将以下内容发送到 ${activeAi.displayName} / ${activeAi.selectedModel}：\n\n` +
+            `诊断标题、描述、证据路径，以及已识别的版本管理器信息。\n\n` +
+            `API Key 不会包含在提示词中。是否继续？`,
+        ),
       );
       if (!confirmed) return;
       state.aiAnalyzing = true;
@@ -2025,13 +2049,18 @@ function bindEvents(root: HTMLElement): void {
   });
   root.querySelectorAll<HTMLElement>("[data-select-android-root]").forEach((element) => {
     element.addEventListener("click", async () => {
-      const selected = await open({
-        directory: true,
-        multiple: false,
-        defaultPath: state.androidRoot,
-        title: "选择统一 Android 开发环境根目录",
-      });
-      if (typeof selected !== "string") return;
+      const selected = isTauriRuntime()
+        ? await open({
+            directory: true,
+            multiple: false,
+            defaultPath: state.androidRoot,
+            title: tr("选择统一 Android 开发环境根目录"),
+          })
+        : window.prompt(
+            tr("请输入统一 Android 开发环境根目录："),
+            state.androidRoot ?? "E:\\Development\\Android",
+          );
+      if (typeof selected !== "string" || !selected.trim()) return;
       try {
         const preferences = await backend.setAndroidRoot(selected);
         state.androidRoot = preferences.androidRoot;
@@ -2089,22 +2118,33 @@ function bindEvents(root: HTMLElement): void {
       const toolId = element.dataset.selectToolRoot;
       if (!toolId) return;
       const sharedAndroidRoot = androidWorkspaceTools.has(toolId);
-      const selected = await open({
-        directory: true,
-        multiple: false,
-        defaultPath: state.toolRoots[toolId],
-        title: sharedAndroidRoot
-          ? "选择 Android 工具链共用根目录"
-          : "选择该工具的默认安装根目录",
-      });
-      if (typeof selected !== "string") return;
+      const selected = isTauriRuntime()
+        ? await open({
+            directory: true,
+            multiple: false,
+            defaultPath: state.toolRoots[toolId],
+            title: tr(
+              sharedAndroidRoot
+                ? "选择 Android 工具链共用根目录"
+                : "选择该工具的默认安装根目录",
+            ),
+          })
+        : window.prompt(
+            tr(
+              sharedAndroidRoot
+                ? "请输入 Android 工具链共用根目录："
+                : "请输入该工具的默认安装根目录：",
+            ),
+            state.toolRoots[toolId] ?? `E:\\Development\\${toolId}`,
+          );
+      if (typeof selected !== "string" || !selected.trim()) return;
       try {
-        const preferences = await backend.setToolRoot(toolId, selected);
+        const preferences = await backend.setToolRoot(toolId, selected.trim());
         state.androidRoot = preferences.androidRoot;
         state.toolRoots = preferences.roots;
         state.notice = sharedAndroidRoot
-          ? `Android 工具链根目录已同步为 ${selected}。`
-          : `该工具的默认安装目录已保存为 ${selected}。`;
+          ? `Android 工具链根目录已同步为 ${selected.trim()}。`
+          : `该工具的默认安装目录已保存为 ${selected.trim()}。`;
         state.error = undefined;
         await runScan({ incremental: true });
       } catch (error) {
@@ -2116,11 +2156,14 @@ function bindEvents(root: HTMLElement): void {
   root.querySelector("#tools-rescan")?.addEventListener("click", () => void runScan());
   root.querySelector("#export-diagnostics")?.addEventListener("click", async () => {
     const stamp = new Date().toISOString().replaceAll(":", "-").slice(0, 19);
-    const selected = await save({
-      title: "导出 EnvNexus AI 诊断报告",
-      defaultPath: `EnvNexus AI-diagnostics-${stamp}.json`,
-      filters: [{ name: "JSON", extensions: ["json"] }],
-    });
+    const defaultName = `EnvNexus AI-diagnostics-${stamp}.json`;
+    const selected = isTauriRuntime()
+      ? await save({
+          title: tr("导出 EnvNexus AI 诊断报告"),
+          defaultPath: defaultName,
+          filters: [{ name: "JSON", extensions: ["json"] }],
+        })
+      : defaultName;
     if (typeof selected !== "string") return;
     try {
       const path = await backend.exportDiagnosticReport(selected);
@@ -2227,15 +2270,22 @@ function bindEvents(root: HTMLElement): void {
   });
   root.querySelector("#refresh-backups")?.addEventListener("click", () => void loadBackups());
   root.querySelector("#change-data-root")?.addEventListener("click", async () => {
-    const selected = await open({
-      directory: true,
-      multiple: false,
-      title: "选择 EnvNexus AI 数据根目录",
-    });
-    if (typeof selected !== "string") return;
+    const selected = isTauriRuntime()
+      ? await open({
+          directory: true,
+          multiple: false,
+          title: tr("选择 EnvNexus AI 数据根目录"),
+        })
+      : window.prompt(
+          tr("请输入 EnvNexus AI 数据根目录："),
+          state.bootstrap?.dataRoot ?? "",
+        );
+    if (typeof selected !== "string" || !selected.trim()) return;
     if (
       !window.confirm(
-        `下一次启动后，配置、缓存、日志、备份和下载将写入：\n${selected}\n\n现有数据不会自动迁移，是否保存？`,
+        tr(
+          `下一次启动后，配置、缓存、日志、备份和下载将写入：\n${selected}\n\n现有数据不会自动迁移，是否保存？`,
+        ),
       )
     ) {
       return;
@@ -2283,6 +2333,14 @@ async function checkForApplicationUpdate(
   state.error = undefined;
   render();
   try {
+    if (!isTauriRuntime()) {
+      state.applicationUpdate = {
+        phase: "current",
+        message: "当前已经是最新版本（Web 预览模式）。",
+      };
+      render();
+      return;
+    }
     if (pendingApplicationUpdate) {
       await pendingApplicationUpdate.close();
       pendingApplicationUpdate = undefined;
@@ -2323,9 +2381,11 @@ async function installApplicationUpdate(): Promise<void> {
   if (!update || !request || state.applicationUpdate?.phase !== "available") return;
   const notes = update.body?.trim().slice(0, 1_200);
   const confirmed = window.confirm(
-    `EnvNexus AI ${update.currentVersion} → ${update.version}\n\n` +
-      `${notes ? `发布说明：\n${notes}\n\n` : ""}` +
-      "更新包将自动下载并验证签名，随后关闭当前 App 完成安全替换。更新失败会恢复旧版本，是否继续？",
+    tr(
+      `EnvNexus AI ${update.currentVersion} → ${update.version}\n\n` +
+        `${notes ? `发布说明：\n${notes}\n\n` : ""}` +
+        "更新包将自动下载并验证签名，随后关闭当前 App 完成安全替换。更新失败会恢复旧版本，是否继续？",
+    ),
   );
   if (!confirmed) return;
 
@@ -2357,7 +2417,9 @@ async function installApplicationUpdate(): Promise<void> {
       progressPercent: 100,
     };
     render();
-    await exit(0);
+    if (isTauriRuntime()) {
+      await exit(0);
+    }
   } catch (error) {
     state.applicationUpdate = {
       phase: "error",
@@ -2513,7 +2575,7 @@ function render(): void {
     lastRenderedView === state.view,
   );
   root.innerHTML = renderShell();
-  localizeUi(root, state.appPreferences?.language ?? "zh-CN");
+  localizeUi(root, currentLanguage());
   bindEvents(root);
   lastRenderedView = state.view;
   restoreMainScrollPosition(root, preservedScrollTop);
@@ -2523,8 +2585,8 @@ function updateOperationProgressUi(): void {
   const progress = state.progress;
   if (!progress) return;
   document.querySelectorAll<HTMLElement>("[data-operation-message]").forEach((element) => {
-    element.textContent = progress.message;
-    element.title = progress.message;
+    element.textContent = tr(progress.message);
+    element.title = tr(progress.message);
   });
   document
     .querySelectorAll<HTMLElement>("[data-operation-progress-bar]")
@@ -2532,7 +2594,7 @@ function updateOperationProgressUi(): void {
       element.style.width = `${operationPercent(progress)}%`;
     });
   document.querySelectorAll<HTMLElement>("[data-operation-percent]").forEach((element) => {
-    element.textContent = operationPercentLabel(progress);
+    element.textContent = tr(operationPercentLabel(progress));
   });
 }
 
@@ -2546,18 +2608,18 @@ function updateApplicationUpdateProgressUi(): void {
   const stage = document.querySelector<HTMLElement>("[data-app-update-stage]");
   const bytes = document.querySelector<HTMLElement>("[data-app-update-bytes]");
   const attempt = document.querySelector<HTMLElement>("[data-app-update-attempt]");
-  if (message) message.textContent = status.message;
+  if (message) message.textContent = tr(status.message);
   if (bar && status.progressPercent !== undefined) {
     bar.style.width = `${percent}%`;
   }
   if (label) {
     label.textContent =
-      status.progressPercent === undefined ? "处理中" : `${Math.round(percent)}%`;
+      status.progressPercent === undefined ? tr("处理中") : `${Math.round(percent)}%`;
   }
-  if (stage) stage.textContent = applicationUpdateStageLabel(status.phase);
+  if (stage) stage.textContent = tr(applicationUpdateStageLabel(status.phase));
   if (bytes) bytes.textContent = formatApplicationUpdateBytes(status);
   if (attempt && status.attempt) {
-    attempt.textContent = `自动重试 ${status.attempt}/${status.maxAttempts ?? 8}`;
+    attempt.textContent = tr(`自动重试 ${status.attempt}/${status.maxAttempts ?? 8}`);
   }
 }
 

@@ -122,7 +122,7 @@ export interface BootstrapState {
 }
 
 export type CloseBehavior = "minimizeToTray" | "exit";
-export type AppLanguage = "zh-CN" | "zh-TW" | "en-US" | "ja-JP" | "ko-KR";
+export type AppLanguage = "zh-CN" | "zh-TW" | "en-US" | "ja-JP" | "ko-KR" | "es-ES";
 
 export interface AppPreferences {
   schemaVersion: number;

@@ -157,6 +157,8 @@ pub enum AppLanguage {
     Japanese,
     #[serde(rename = "ko-KR")]
     Korean,
+    #[serde(rename = "es-ES")]
+    Spanish,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

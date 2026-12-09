@@ -1598,6 +1598,31 @@ fn tray_text(language: AppLanguage, key: &str) -> &'static str {
             "not_scanned" => "스캔 안 됨(캐시 사용)",
             _ => "",
         },
+        AppLanguage::Spanish => match key {
+            "tooltip" => "EnvNexus AI Gestor de entornos de desarrollo",
+            "open" => "Abrir EnvNexus AI",
+            "tools" => "Herramientas",
+            "tools_overview" => "Abrir biblioteca de herramientas",
+            "diagnostics" => "Diagnóstico y registros",
+            "diagnostics_management" => "Gestión de diagnósticos",
+            "diagnostics_overview" => "Abrir diagnóstico y registros",
+            "diagnostics_empty" => "Sin problemas en el último análisis",
+            "diagnostics_unscanned" => "Sin analizar; no hay instantánea de diagnóstico",
+            "diagnostic_view" => "Ver detalle del diagnóstico",
+            "diagnostic_repair" => "Generar plan de reparación",
+            "diagnostic_manual" => "Revisar guía y resolver manualmente",
+            "ai_services" => "Servicios de IA",
+            "ai_settings" => "Abrir configuración de IA",
+            "ai_empty" => "No hay proveedor de IA utilizable",
+            "ai_current" => "Actual",
+            "settings" => "Configuración",
+            "scan" => "Analizar ahora",
+            "exit" => "Salir de EnvNexus AI",
+            "default_version" => "Predeterminada",
+            "no_installed_versions" => "Sin versiones instaladas",
+            "not_scanned" => "Sin analizar (usando caché)",
+            _ => "",
+        },
     }
 }
 
@@ -1608,6 +1633,7 @@ fn tray_open_tool_text(language: AppLanguage, display_name: &str) -> String {
         AppLanguage::English => format!("Open {display_name} manager"),
         AppLanguage::Japanese => format!("{display_name} 管理画面を開く"),
         AppLanguage::Korean => format!("{display_name} 관리 화면 열기"),
+        AppLanguage::Spanish => format!("Abrir gestor de {display_name}"),
     }
 }
 

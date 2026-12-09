@@ -4,7 +4,7 @@
   "version": "0.1.9",
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "vite --host 0.0.0.0 --port 3000",
     "build": "tsc --noEmit && vite build",
     "icons:generate": "node scripts/Generate-MenuIcons.mjs",
     "test": "vitest run",
@@ -28,6 +28,5 @@
     "typescript": "7.0.2",
     "vite": "8.1.5",
     "vitest": "4.0.17"
-  },
-  "packageManager": "pnpm@11.9.0"
+  }
 }
