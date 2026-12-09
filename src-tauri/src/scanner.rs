@@ -1698,6 +1698,40 @@ fn add_cross_tool_diagnostics(
             repairable: false,
         });
     }
+
+    if by_id
+        .get("go")
+        .is_some_and(|tool| !tool.installed_versions.is_empty())
+        && let Some(gobin) = crate::environment::resolve_gobin_dir(user, system)
+        && gobin.is_dir()
+        && !crate::environment::path_contains_dir(user, system, &gobin)
+    {
+        issues.push(DiagnosticIssue {
+            code: "PATH_TOOL_BIN_MISSING_用户_GOBIN".to_string(),
+            level: IssueLevel::Warning,
+            title: "Go 全局二进制目录 (GOBIN) 未加入 PATH".to_string(),
+            detail: "已检测到 Go 与 GOBIN / GOPATH\\bin 目录，但该目录不在用户或系统 PATH 中；通过 go install 安装的工具可能无法直接执行。".to_string(),
+            evidence: Some(gobin.to_string_lossy().into_owned()),
+            repairable: true,
+        });
+    }
+
+    if by_id
+        .get("node")
+        .is_some_and(|tool| !tool.installed_versions.is_empty())
+        && let Some(npm_dir) = crate::environment::resolve_npm_global_dir(user, system)
+        && npm_dir.is_dir()
+        && !crate::environment::path_contains_dir(user, system, &npm_dir)
+    {
+        issues.push(DiagnosticIssue {
+            code: "PATH_TOOL_BIN_MISSING_用户_NPM".to_string(),
+            level: IssueLevel::Warning,
+            title: "npm 全局命令目录未加入 PATH".to_string(),
+            detail: "已检测到 Node.js，但 npm 全局目录不在用户或系统 PATH 中；通过 npm install -g 安装的全局命令（如 pnpm、tsc）可能无法识别。".to_string(),
+            evidence: Some(npm_dir.to_string_lossy().into_owned()),
+            repairable: true,
+        });
+    }
 }
 
 fn add_version_manager_diagnostics(

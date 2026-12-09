@@ -1048,6 +1048,36 @@ fn diagnostic_environment_update(
                 )],
             ));
         }
+        "PATH_TOOL_BIN_MISSING_用户_GOBIN" => {
+            let gobin = crate::environment::resolve_gobin_dir(user, system).ok_or_else(|| {
+                AppError::Message("未能确定 Go 全局二进制目录 (GOBIN / GOPATH\\bin)".to_string())
+            })?;
+            let gobin_str = gobin.to_string_lossy().into_owned();
+            let mut next = current_path.clone();
+            if !crate::environment::path_contains_dir(user, system, &gobin) {
+                next.push(gobin_str.clone());
+            }
+            (
+                next,
+                format!("将 Go 全局二进制目录 {gobin_str} 加入用户 PATH"),
+                Vec::new(),
+            )
+        }
+        "PATH_TOOL_BIN_MISSING_用户_NPM" => {
+            let npm_dir = crate::environment::resolve_npm_global_dir(user, system).ok_or_else(
+                || AppError::Message("未能确定 npm 全局命令目录".to_string()),
+            )?;
+            let npm_str = npm_dir.to_string_lossy().into_owned();
+            let mut next = current_path.clone();
+            if !crate::environment::path_contains_dir(user, system, &npm_dir) {
+                next.push(npm_str.clone());
+            }
+            (
+                next,
+                format!("将 npm 全局命令目录 {npm_str} 加入用户 PATH"),
+                Vec::new(),
+            )
+        }
         _ => {
             return Err(AppError::Message(
                 "该诊断项不能安全地自动修复，请打开工具详情或使用 AI 分析".to_string(),
@@ -2161,5 +2191,31 @@ mod tests {
         assert!(
             diagnostic_environment_update("ENV_DUPLICATE_SCOPE_NVM_HOME", &user, &system).is_err()
         );
+    }
+
+    #[test]
+    fn diagnostic_repair_appends_missing_gobin_and_npm_global_to_user_path() {
+        let mut user = EnvironmentMap::new();
+        user.insert("Path".to_string(), r"C:\Windows".to_string());
+        user.insert("GOPATH".to_string(), r"D:\GoWork".to_string());
+        user.insert("NPM_CONFIG_PREFIX".to_string(), r"D:\NpmGlobal".to_string());
+
+        let (updated_go, _, _) = diagnostic_environment_update(
+            "PATH_TOOL_BIN_MISSING_用户_GOBIN",
+            &user,
+            &EnvironmentMap::new(),
+        )
+        .unwrap();
+        let go_entries = split_path(get_case_insensitive(&updated_go, "PATH"));
+        assert!(go_entries.iter().any(|entry| entry == r"D:\GoWork\bin"));
+
+        let (updated_npm, _, _) = diagnostic_environment_update(
+            "PATH_TOOL_BIN_MISSING_用户_NPM",
+            &updated_go,
+            &EnvironmentMap::new(),
+        )
+        .unwrap();
+        let npm_entries = split_path(get_case_insensitive(&updated_npm, "PATH"));
+        assert!(npm_entries.iter().any(|entry| entry == r"D:\NpmGlobal"));
     }
 }

@@ -7,9 +7,19 @@ import type {
   AiSettings,
   AppPreferences,
   BootstrapState,
+  DependencyActionRequest,
+  DependencyActionResult,
   DiagnosticGuidance,
   EnvironmentBackupSummary,
   EnvironmentScan,
+  LanguageDependenciesSnapshot,
+  LanguageEcosystemId,
+  LocalServiceAction,
+  LocalServiceConfig,
+  LocalServiceId,
+  LocalServiceInfo,
+  LocalServiceLogsResult,
+  LocalServiceProbeResult,
   OperationPlan,
   OperationLogEntry,
   OperationResult,
@@ -248,5 +258,65 @@ export const backend = {
     return isTauriRuntime()
       ? invoke("confirm_application_update_started")
       : webBackend.confirmApplicationUpdateStarted();
+  },
+
+  listLocalServices(): Promise<LocalServiceInfo[]> {
+    return isTauriRuntime()
+      ? invoke("list_local_services")
+      : webBackend.listLocalServices();
+  },
+
+  refreshLocalServices(): Promise<LocalServiceInfo[]> {
+    return isTauriRuntime()
+      ? invoke("refresh_local_services")
+      : webBackend.refreshLocalServices();
+  },
+
+  saveLocalServiceConfig(config: LocalServiceConfig): Promise<LocalServiceInfo[]> {
+    return isTauriRuntime()
+      ? invoke("save_local_service_config", { config })
+      : webBackend.saveLocalServiceConfig(config);
+  },
+
+  controlLocalService(
+    serviceId: LocalServiceId,
+    action: LocalServiceAction,
+    elevated?: boolean,
+  ): Promise<LocalServiceInfo[]> {
+    return isTauriRuntime()
+      ? invoke("control_local_service", { serviceId, action, elevated })
+      : webBackend.controlLocalService(serviceId, action, elevated);
+  },
+
+  probeLocalService(serviceId: LocalServiceId): Promise<LocalServiceProbeResult> {
+    return isTauriRuntime()
+      ? invoke("probe_local_service", { serviceId })
+      : webBackend.probeLocalService(serviceId);
+  },
+
+  readLocalServiceLogs(
+    serviceId: LocalServiceId,
+    maxLines?: number,
+  ): Promise<LocalServiceLogsResult> {
+    return isTauriRuntime()
+      ? invoke("read_local_service_logs", { serviceId, maxLines })
+      : webBackend.readLocalServiceLogs(serviceId, maxLines);
+  },
+
+  inspectLanguageDependencies(
+    languageId: LanguageEcosystemId,
+    projectPath?: string,
+  ): Promise<LanguageDependenciesSnapshot> {
+    return isTauriRuntime()
+      ? invoke("inspect_language_dependencies", { languageId, projectPath })
+      : webBackend.inspectLanguageDependencies(languageId, projectPath);
+  },
+
+  runDependencyAction(
+    request: DependencyActionRequest,
+  ): Promise<DependencyActionResult> {
+    return isTauriRuntime()
+      ? invoke("run_dependency_action", { request })
+      : webBackend.runDependencyAction(request);
   },
 };

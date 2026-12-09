@@ -2,6 +2,8 @@ export type ViewId =
   | "dashboard"
   | "tools"
   | "tool-detail"
+  | "services"
+  | "dependencies"
   | "changes"
   | "diagnostics"
   | "commands"
@@ -19,6 +21,8 @@ const validViews = new Set<ViewId>([
   "dashboard",
   "tools",
   "tool-detail",
+  "services",
+  "dependencies",
   "changes",
   "diagnostics",
   "commands",

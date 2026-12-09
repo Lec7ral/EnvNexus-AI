@@ -429,3 +429,138 @@ pub struct InstallRequest {
     pub checksum_algorithm: Option<String>,
     pub checksum: Option<String>,
 }
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum LocalServiceStatusKind {
+    Running,
+    Stopped,
+    NotInstalled,
+    Error,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum LocalServiceControlMode {
+    WindowsService,
+    Process,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum LocalServiceAction {
+    Start,
+    Stop,
+    Restart,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalServiceConfig {
+    pub service_id: String,
+    pub service_name: Option<String>,
+    pub executable_path: Option<PathBuf>,
+    pub data_dir: Option<PathBuf>,
+    pub port: u16,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalServiceInfo {
+    pub id: String,
+    pub display_name: String,
+    pub engine_label: String,
+    pub status: LocalServiceStatusKind,
+    pub control_mode: LocalServiceControlMode,
+    pub version: Option<String>,
+    pub port: u16,
+    pub host: String,
+    pub service_name: Option<String>,
+    pub executable_path: Option<PathBuf>,
+    pub data_dir: Option<PathBuf>,
+    pub pid: Option<u32>,
+    pub connection_uri: String,
+    pub cli_command: String,
+    pub status_detail: String,
+    pub last_checked_at: DateTime<Utc>,
+    pub last_action_message: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalServiceProbeResult {
+    pub service_id: String,
+    pub ok: bool,
+    pub latency_ms: u64,
+    pub summary: String,
+    pub raw_output: String,
+    pub checked_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalServiceLogsResult {
+    pub service_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source_path: Option<String>,
+    pub lines: Vec<String>,
+    pub checked_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct LanguageEnvVar {
+    pub name: String,
+    pub value: String,
+    pub description: String,
+    pub exists: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct LanguageDependencyItem {
+    pub name: String,
+    pub version: String,
+    pub latest_version: Option<String>,
+    pub kind: String,
+    pub indirect: bool,
+    pub outdated: bool,
+    pub scope: String,
+    pub binary_path: Option<PathBuf>,
+    pub license_or_source: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LanguageDependenciesSnapshot {
+    pub language_id: String,
+    pub display_name: String,
+    pub runtime_version: Option<String>,
+    pub executable_path: Option<PathBuf>,
+    pub project_path: Option<PathBuf>,
+    pub project_manifest_found: bool,
+    pub env_vars: Vec<LanguageEnvVar>,
+    pub dependencies: Vec<LanguageDependencyItem>,
+    pub cache_size_label: Option<String>,
+    pub inspected_at: DateTime<Utc>,
+    pub notes: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DependencyActionRequest {
+    pub language_id: String,
+    pub action: String,
+    pub package_name: Option<String>,
+    pub version: Option<String>,
+    pub project_path: Option<PathBuf>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DependencyActionResult {
+    pub success: bool,
+    pub command: String,
+    pub output: String,
+    pub snapshot: LanguageDependenciesSnapshot,
+}

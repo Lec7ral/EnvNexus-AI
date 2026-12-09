@@ -3,6 +3,7 @@ mod app_preferences;
 pub mod application_update;
 mod catalogs;
 pub mod cli;
+mod dependencies;
 mod diagnostics;
 mod environment;
 mod error;
@@ -15,6 +16,7 @@ mod plugins;
 mod process;
 mod python_features;
 mod scanner;
+mod services;
 mod sources;
 mod terminal;
 mod tool_runtime;
@@ -31,9 +33,12 @@ use std::{
 use installer::{Installer, OperationResult};
 use model::{
     AiDiagnosticAnalysis, AiModelInfo, AiProviderInput, AiSettings, AppLanguage, AppPreferences,
-    BootstrapState, CloseBehavior, DiagnosticGuidance, DiagnosticReport, EnvironmentBackupSummary,
-    EnvironmentScan, EnvironmentScope, OperationLogEntry, OperationPlan, PlannedAction,
-    TerminalCommandStatus, ToolCapabilities, ToolDefinition, ToolRootPreferences, VersionCatalog,
+    BootstrapState, CloseBehavior, DependencyActionRequest, DependencyActionResult,
+    DiagnosticGuidance, DiagnosticReport, EnvironmentBackupSummary, EnvironmentScan,
+    EnvironmentScope, LanguageDependenciesSnapshot, LocalServiceAction, LocalServiceConfig,
+    LocalServiceInfo, LocalServiceLogsResult, LocalServiceProbeResult, OperationLogEntry,
+    OperationPlan, PlannedAction, TerminalCommandStatus, ToolCapabilities, ToolDefinition,
+    ToolRootPreferences, VersionCatalog,
 };
 use plans::PlanService;
 use plugins::PluginRegistry;
@@ -805,7 +810,9 @@ fn preview_diagnostic_repair(
         } else {
             None
         }
-        .ok_or_else(|| "存在多个候选版本，无法安全地自动选择；请在工具详情中选择".to_string())?;
+        .ok_or_else(|| {
+            "存在多个候选版本，无法安全地自动选择；请在工具详情中选择".to_string()
+        })?;
         return state
             .plans
             .preview_switch(&state.registry, tool_id, target.path.clone())
@@ -880,6 +887,119 @@ async fn apply_plan(
         .await
         .map_err(error::command_error),
     }
+}
+
+#[tauri::command]
+async fn list_local_services(
+    state: State<'_, Arc<AppState>>,
+) -> Result<Vec<LocalServiceInfo>, String> {
+    let data_root = state.data_root.clone();
+    tokio::task::spawn_blocking(move || services::list_services(&data_root))
+        .await
+        .map_err(|error| format!("读取本地服务状态失败：{error}"))?
+        .map_err(error::command_error)
+}
+
+#[tauri::command]
+async fn refresh_local_services(
+    state: State<'_, Arc<AppState>>,
+) -> Result<Vec<LocalServiceInfo>, String> {
+    let data_root = state.data_root.clone();
+    tokio::task::spawn_blocking(move || services::list_services(&data_root))
+        .await
+        .map_err(|error| format!("刷新本地服务状态失败：{error}"))?
+        .map_err(error::command_error)
+}
+
+#[tauri::command]
+async fn save_local_service_config(
+    config: LocalServiceConfig,
+    state: State<'_, Arc<AppState>>,
+) -> Result<Vec<LocalServiceInfo>, String> {
+    let data_root = state.data_root.clone();
+    tokio::task::spawn_blocking(move || services::save_config(&data_root, config))
+        .await
+        .map_err(|error| format!("保存本地服务配置失败：{error}"))?
+        .map_err(error::command_error)
+}
+
+#[tauri::command]
+async fn control_local_service(
+    service_id: String,
+    action: LocalServiceAction,
+    elevated: Option<bool>,
+    state: State<'_, Arc<AppState>>,
+) -> Result<Vec<LocalServiceInfo>, String> {
+    let data_root = state.data_root.clone();
+    let run_elevated = elevated.unwrap_or(false);
+    tokio::task::spawn_blocking(move || {
+        services::control_service(&data_root, &service_id, action, run_elevated)
+    })
+    .await
+    .map_err(|error| format!("执行本地服务控制失败：{error}"))?
+    .map_err(error::command_error)
+}
+
+#[tauri::command]
+async fn probe_local_service(
+    service_id: String,
+    state: State<'_, Arc<AppState>>,
+) -> Result<LocalServiceProbeResult, String> {
+    let data_root = state.data_root.clone();
+    tokio::task::spawn_blocking(move || services::probe_service_connection(&data_root, &service_id))
+        .await
+        .map_err(|error| format!("探测本地服务连接失败：{error}"))?
+        .map_err(error::command_error)
+}
+
+#[tauri::command]
+async fn read_local_service_logs(
+    service_id: String,
+    max_lines: Option<usize>,
+    state: State<'_, Arc<AppState>>,
+) -> Result<LocalServiceLogsResult, String> {
+    let data_root = state.data_root.clone();
+    tokio::task::spawn_blocking(move || {
+        services::read_service_logs(&data_root, &service_id, max_lines)
+    })
+    .await
+    .map_err(|error| format!("读取本地服务日志失败：{error}"))?
+    .map_err(error::command_error)
+}
+
+#[tauri::command]
+async fn inspect_language_dependencies(
+    language_id: String,
+    project_path: Option<PathBuf>,
+    state: State<'_, Arc<AppState>>,
+) -> Result<LanguageDependenciesSnapshot, String> {
+    let data_root = state.data_root.clone();
+    tokio::task::spawn_blocking(move || {
+        let scan = read_cached_environment_scan(&data_root).ok().flatten();
+        dependencies::inspect_dependencies(
+            &language_id,
+            project_path.as_deref(),
+            scan.as_ref(),
+        )
+    })
+    .await
+    .map_err(|error| format!("检查语言依赖失败：{error}"))?
+    .map_err(error::command_error)
+}
+
+#[tauri::command]
+async fn run_dependency_action(
+    request: DependencyActionRequest,
+    state: State<'_, Arc<AppState>>,
+) -> Result<DependencyActionResult, String> {
+    let data_root = state.data_root.clone();
+    tokio::task::spawn_blocking(move || {
+        let scan = read_cached_environment_scan(&data_root).ok().flatten();
+        dependencies::run_action(request, scan.as_ref())
+    })
+    .await
+    .map_err(|error| format!("执行依赖操作失败：{error}"))?
+    .map_err(error::command_error)
 }
 
 fn download_http_client() -> error::AppResult<reqwest::Client> {
@@ -986,7 +1106,15 @@ pub fn run() {
             apply_plan,
             prepare_application_update,
             launch_application_update,
-            confirm_application_update_started
+            confirm_application_update_started,
+            list_local_services,
+            refresh_local_services,
+            save_local_service_config,
+            control_local_service,
+            probe_local_service,
+            read_local_service_logs,
+            inspect_language_dependencies,
+            run_dependency_action
         ])
         .run(tauri::generate_context!())
         .expect("运行 EnvNexus AI 时发生错误");

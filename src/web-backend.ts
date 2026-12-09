@@ -8,12 +8,23 @@ import type {
   AppLanguage,
   AppPreferences,
   BootstrapState,
+  DependencyActionRequest,
+  DependencyActionResult,
   DiagnosticGuidance,
   DiagnosticIssue,
   EnvironmentBackupSummary,
   EnvironmentDiff,
   EnvironmentScan,
   InstalledVersion,
+  LanguageDependenciesSnapshot,
+  LanguageDependencyItem,
+  LanguageEcosystemId,
+  LocalServiceAction,
+  LocalServiceConfig,
+  LocalServiceId,
+  LocalServiceInfo,
+  LocalServiceLogsResult,
+  LocalServiceProbeResult,
   OperationLogEntry,
   OperationPlan,
   OperationResult,
@@ -283,9 +294,373 @@ interface WebState {
   catalogs: Record<string, VersionCatalog>;
   userPathEntries: string[];
   resolvedIssueCodes: string[];
+  services: LocalServiceInfo[];
+  serviceLogs: Record<LocalServiceId, string[]>;
+  dependencies: Record<LanguageEcosystemId, LanguageDependenciesSnapshot>;
 }
 
 const pendingPlans = new Map<string, StoredPlan>();
+
+function defaultServices(): LocalServiceInfo[] {
+  const now = new Date().toISOString();
+  return [
+    {
+      id: "memurai",
+      displayName: "Memurai (Redis)",
+      engineLabel: "Redis 7.2 compatible · Caché y colas en memoria",
+      status: "stopped",
+      controlMode: "windowsService",
+      version: "4.1.4",
+      port: 6379,
+      host: "127.0.0.1",
+      serviceName: "Memurai",
+      executablePath: "C:\\Program Files\\Memurai\\memurai.exe",
+      dataDir: "C:\\Program Files\\Memurai\\memurai.conf",
+      connectionUri: "redis://127.0.0.1:6379",
+      cliCommand: "memurai-cli -h 127.0.0.1 -p 6379 ping",
+      statusDetail: "Servicio Memurai detectado (detenido)",
+      lastCheckedAt: now,
+    },
+    {
+      id: "postgresql",
+      displayName: "PostgreSQL",
+      engineLabel: "Base de datos relacional SQL · Motor local",
+      status: "stopped",
+      controlMode: "windowsService",
+      version: "17.2",
+      port: 5432,
+      host: "127.0.0.1",
+      serviceName: "postgresql-x64-17",
+      executablePath: "C:\\Program Files\\PostgreSQL\\17\\bin\\pg_ctl.exe",
+      dataDir: "C:\\Program Files\\PostgreSQL\\17\\data",
+      connectionUri: "postgresql://postgres@127.0.0.1:5432/postgres",
+      cliCommand: "psql -h 127.0.0.1 -p 5432 -U postgres",
+      statusDetail: "Servicio postgresql-x64-17 detectado (detenido)",
+      lastCheckedAt: now,
+    },
+  ];
+}
+
+function defaultDependencies(): Record<LanguageEcosystemId, LanguageDependenciesSnapshot> {
+  const now = new Date().toISOString();
+  return {
+    go: {
+      languageId: "go",
+      displayName: "Go",
+      runtimeVersion: "go1.23.4",
+      executablePath: "E:\\Development\\Go\\1.23.4\\bin\\go.exe",
+      projectPath: "E:\\Workspace\\api-gateway",
+      projectManifestFound: true,
+      cacheSizeLabel: "412 MB",
+      inspectedAt: now,
+      notes: [],
+      envVars: [
+        {
+          name: "GOPATH",
+          value: "E:\\Development\\GoWorkspace",
+          description: "Espacio de trabajo y binarios globales de Go",
+          exists: true,
+        },
+        {
+          name: "GOMODCACHE",
+          value: "E:\\Development\\GoWorkspace\\pkg\\mod",
+          description: "Caché de módulos descargados (pkg/mod)",
+          exists: true,
+        },
+        {
+          name: "GOBIN",
+          value: "E:\\Development\\GoWorkspace\\bin",
+          description: "Carpeta de ejecutables instalados con go install",
+          exists: true,
+        },
+        {
+          name: "GOCACHE",
+          value: "C:\\Users\\Developer\\AppData\\Local\\go-build",
+          description: "Caché de compilación incremental de Go",
+          exists: true,
+        },
+        {
+          name: "GOPROXY",
+          value: "https://proxy.golang.org,direct",
+          description: "Proxy utilizado para resolver módulos Go",
+          exists: true,
+        },
+      ],
+      dependencies: [
+        {
+          name: "golang.org/x/tools/gopls",
+          version: "v0.17.1",
+          latestVersion: "v0.18.0",
+          kind: "globalBinary",
+          indirect: false,
+          outdated: true,
+          scope: "GOBIN",
+          binaryPath: "E:\\Development\\GoWorkspace\\bin\\gopls.exe",
+          licenseOrSource: "gopls",
+        },
+        {
+          name: "github.com/golangci/golangci-lint/cmd/golangci-lint",
+          version: "v1.63.4",
+          kind: "globalBinary",
+          indirect: false,
+          outdated: false,
+          scope: "GOBIN",
+          binaryPath: "E:\\Development\\GoWorkspace\\bin\\golangci-lint.exe",
+          licenseOrSource: "golangci-lint",
+        },
+        {
+          name: "github.com/air-verse/air",
+          version: "v1.61.5",
+          latestVersion: "v1.61.7",
+          kind: "globalBinary",
+          indirect: false,
+          outdated: true,
+          scope: "GOBIN",
+          binaryPath: "E:\\Development\\GoWorkspace\\bin\\air.exe",
+          licenseOrSource: "air",
+        },
+        {
+          name: "github.com/gin-gonic/gin",
+          version: "v1.10.0",
+          kind: "module",
+          indirect: false,
+          outdated: false,
+          scope: "go.mod",
+        },
+        {
+          name: "github.com/jackc/pgx/v5",
+          version: "v5.7.1",
+          latestVersion: "v5.7.2",
+          kind: "module",
+          indirect: false,
+          outdated: true,
+          scope: "go.mod",
+        },
+        {
+          name: "github.com/redis/go-redis/v9",
+          version: "v9.7.0",
+          kind: "module",
+          indirect: false,
+          outdated: false,
+          scope: "go.mod",
+        },
+        {
+          name: "golang.org/x/crypto",
+          version: "v0.31.0",
+          latestVersion: "v0.32.0",
+          kind: "module",
+          indirect: true,
+          outdated: true,
+          scope: "go.mod",
+        },
+        {
+          name: "google.golang.org/protobuf",
+          version: "v1.36.2",
+          kind: "module",
+          indirect: true,
+          outdated: false,
+          scope: "go.mod",
+        },
+      ],
+    },
+    node: {
+      languageId: "node",
+      displayName: "Node.js",
+      runtimeVersion: "v22.12.0",
+      executablePath: "E:\\Development\\Node\\22.12.0\\node.exe",
+      projectPath: "E:\\Workspace\\web-client",
+      projectManifestFound: true,
+      cacheSizeLabel: "284 MB",
+      inspectedAt: now,
+      notes: [],
+      envVars: [
+        {
+          name: "NODE_PACKAGE_MANAGER",
+          value: "pnpm",
+          description: "Gestor detectado en el proyecto (pnpm / yarn / npm)",
+          exists: true,
+        },
+        {
+          name: "NPM_GLOBAL_ROOT",
+          value: "C:\\Users\\Developer\\AppData\\Roaming\\npm\\node_modules",
+          description: "Carpeta de paquetes globales de npm",
+          exists: true,
+        },
+        {
+          name: "npm_config_cache",
+          value: "C:\\Users\\Developer\\AppData\\Local\\npm-cache",
+          description: "Directorio de caché de npm",
+          exists: true,
+        },
+      ],
+      dependencies: [
+        {
+          name: "pnpm",
+          version: "9.15.0",
+          kind: "package",
+          indirect: false,
+          outdated: false,
+          scope: "global",
+          licenseOrSource: "npm -g",
+        },
+        {
+          name: "typescript",
+          version: "5.7.2",
+          latestVersion: "5.7.3",
+          kind: "package",
+          indirect: false,
+          outdated: true,
+          scope: "global",
+          licenseOrSource: "npm -g",
+        },
+        {
+          name: "tsx",
+          version: "4.19.2",
+          kind: "package",
+          indirect: false,
+          outdated: false,
+          scope: "global",
+          licenseOrSource: "npm -g",
+        },
+        {
+          name: "vite",
+          version: "5.4.11",
+          latestVersion: "6.0.3",
+          kind: "package",
+          indirect: true,
+          outdated: true,
+          scope: "package.json",
+          licenseOrSource: "pnpm · devDependencies",
+        },
+        {
+          name: "lucide",
+          version: "0.469.0",
+          kind: "package",
+          indirect: false,
+          outdated: false,
+          scope: "package.json",
+          licenseOrSource: "pnpm · dependencies",
+        },
+      ],
+    },
+    python: {
+      languageId: "python",
+      displayName: "Python",
+      runtimeVersion: "Python 3.12.8",
+      executablePath: "E:\\Workspace\\ml-api\\.venv\\Scripts\\python.exe",
+      projectPath: "E:\\Workspace\\ml-api",
+      projectManifestFound: true,
+      cacheSizeLabel: "190 MB",
+      inspectedAt: now,
+      notes: [],
+      envVars: [
+        {
+          name: "PYTHON_EXE",
+          value: "E:\\Development\\Python\\3.12.8\\python.exe",
+          description: "Intérprete global de Python",
+          exists: true,
+        },
+        {
+          name: "PROJECT_VENV",
+          value: "E:\\Workspace\\ml-api\\.venv",
+          description: "Entorno virtual (.venv / venv) del proyecto",
+          exists: true,
+        },
+        {
+          name: "PIP_CACHE_DIR",
+          value: "C:\\Users\\Developer\\AppData\\Local\\pip\\Cache",
+          description: "Caché local de paquetes descargados por pip",
+          exists: true,
+        },
+      ],
+      dependencies: [
+        {
+          name: "pip",
+          version: "24.3.1",
+          latestVersion: "25.0",
+          kind: "package",
+          indirect: false,
+          outdated: true,
+          scope: ".venv",
+          licenseOrSource: "pip (.venv)",
+        },
+        {
+          name: "fastapi",
+          version: "0.115.0",
+          latestVersion: "0.115.6",
+          kind: "package",
+          indirect: false,
+          outdated: true,
+          scope: ".venv",
+          licenseOrSource: "pip (.venv)",
+        },
+        {
+          name: "uvicorn",
+          version: "0.34.0",
+          kind: "package",
+          indirect: false,
+          outdated: false,
+          scope: ".venv",
+          licenseOrSource: "pip (.venv)",
+        },
+        {
+          name: "psycopg",
+          version: "3.2.4",
+          kind: "package",
+          indirect: false,
+          outdated: false,
+          scope: ".venv",
+          licenseOrSource: "pip (.venv)",
+        },
+      ],
+    },
+    rust: {
+      languageId: "rust",
+      displayName: "Rust",
+      runtimeVersion: "rustc 1.84.1",
+      executablePath: "E:\\Development\\Rust\\.cargo\\bin\\cargo.exe",
+      projectManifestFound: false,
+      cacheSizeLabel: "640 MB",
+      inspectedAt: now,
+      notes: [],
+      envVars: [
+        {
+          name: "CARGO_HOME",
+          value: "E:\\Development\\Rust\\.cargo",
+          description: "Registro de crates y binarios globales de Cargo",
+          exists: true,
+        },
+        {
+          name: "RUSTUP_HOME",
+          value: "E:\\Development\\Rust\\.rustup",
+          description: "Cadenas de compilación de Rustup",
+          exists: true,
+        },
+      ],
+      dependencies: [
+        {
+          name: "tauri-cli",
+          version: "2.11.4",
+          kind: "crate",
+          indirect: false,
+          outdated: false,
+          scope: "cargo",
+          licenseOrSource: "crates.io",
+        },
+        {
+          name: "sqlx-cli",
+          version: "0.8.2",
+          latestVersion: "0.8.3",
+          kind: "crate",
+          indirect: false,
+          outdated: true,
+          scope: "cargo",
+          licenseOrSource: "crates.io",
+        },
+      ],
+    },
+  };
+}
 
 function defaultToolRoots(): ToolRootPreferences {
   const androidRoot = "E:\\Development\\Android";
@@ -349,6 +724,19 @@ function defaultState(): WebState {
       "E:\\Development\\Gradle\\gradle-8.5-missing\\bin",
     ],
     resolvedIssueCodes: [],
+    services: defaultServices(),
+    serviceLogs: {
+      memurai: [
+        "[Memurai] Server initialized · Memurai Developer Edition v4.1.4",
+        "[Memurai] Listening on 127.0.0.1:6379 (Ready to accept connections)",
+      ],
+      postgresql: [
+        "[PostgreSQL] LOG: starting PostgreSQL 17.2 on x86_64-windows",
+        "[PostgreSQL] LOG: listening on IPv4 address \"127.0.0.1\", port 5432",
+        "[PostgreSQL] LOG: database system is ready to accept connections",
+      ],
+    },
+    dependencies: defaultDependencies(),
   };
 }
 
@@ -382,6 +770,17 @@ function loadState(): WebState {
       catalogs: parsed.catalogs ?? {},
       userPathEntries: parsed.userPathEntries ?? base.userPathEntries,
       resolvedIssueCodes: parsed.resolvedIssueCodes ?? [],
+      services: parsed.services?.length ? parsed.services : base.services,
+      serviceLogs: {
+        memurai: parsed.serviceLogs?.memurai ?? base.serviceLogs.memurai,
+        postgresql: parsed.serviceLogs?.postgresql ?? base.serviceLogs.postgresql,
+      },
+      dependencies: {
+        go: parsed.dependencies?.go ?? base.dependencies.go,
+        node: parsed.dependencies?.node ?? base.dependencies.node,
+        python: parsed.dependencies?.python ?? base.dependencies.python,
+        rust: parsed.dependencies?.rust ?? base.dependencies.rust,
+      },
     };
   } catch {
     return defaultState();
@@ -655,6 +1054,37 @@ function buildDiagnostics(state: WebState): DiagnosticIssue[] {
         repairable: true,
       });
     }
+  }
+  const normalizedEntries = new Set(
+    state.userPathEntries.map((entry) => entry.replaceAll("/", "\\").replace(/\\+$/, "").toLowerCase()),
+  );
+  const gobinPath = "E:\\Development\\GoWorkspace\\bin";
+  if (
+    !state.resolvedIssueCodes.includes("PATH_TOOL_BIN_MISSING_用户_GOBIN") &&
+    !normalizedEntries.has(gobinPath.toLowerCase())
+  ) {
+    issues.push({
+      code: "PATH_TOOL_BIN_MISSING_用户_GOBIN",
+      level: "warning",
+      title: "Go 全局二进制目录 (GOBIN) 未加入 PATH",
+      detail: "已检测到 Go 与 GOBIN 目录，但该目录不在用户 PATH 中；通过 go install 安装的工具可能无法直接执行。",
+      evidence: gobinPath,
+      repairable: true,
+    });
+  }
+  const npmGlobalPath = "C:\\Users\\Developer\\AppData\\Roaming\\npm";
+  if (
+    !state.resolvedIssueCodes.includes("PATH_TOOL_BIN_MISSING_用户_NPM") &&
+    !normalizedEntries.has(npmGlobalPath.toLowerCase())
+  ) {
+    issues.push({
+      code: "PATH_TOOL_BIN_MISSING_用户_NPM",
+      level: "warning",
+      title: "npm 全局命令目录未加入 PATH",
+      detail: "已检测到 Node.js，但 npm 全局目录不在用户 PATH 中；通过 npm install -g 安装的命令可能无法识别。",
+      evidence: npmGlobalPath,
+      repairable: true,
+    });
   }
   return issues;
 }
@@ -1337,6 +1767,8 @@ export const webBackend = {
     const isPathDup = issueCode.startsWith("PATH_DUPLICATE_用户");
     const isPathMissing = issueCode.startsWith("PATH_MISSING_用户");
     const isJavaMismatch = issueCode === "JAVA_HOME_DEFAULT_MISMATCH";
+    const isGobinMissing = issueCode === "PATH_TOOL_BIN_MISSING_用户_GOBIN";
+    const isNpmMissing = issueCode === "PATH_TOOL_BIN_MISSING_用户_NPM";
 
     const language = state.appPreferences.language;
     const t = (text: string) => translateText(text, language);
@@ -1362,12 +1794,22 @@ export const webBackend = {
               "移除磁盘上已不存在的陈旧用户 PATH 条目，减少命令查找延迟。",
               "若目录位于外接磁盘，请先挂载盘符后再决定是否清理。",
             ]
-          : isJavaMismatch
+          : isGobinMissing
             ? [
-                "将用户变量 JAVA_HOME 与 PATH 中的首选 JDK 根目录保持一致。",
-                "或在 Java / JDK 管理页选择目标 JDK 并点击“切换默认”以同步更新。",
+                "将 GOBIN（或 GOPATH\\bin）加入用户级 PATH，使 go install 安装的二进制可直接在终端运行。",
+                "执行后打开新终端运行 where gopls 或 go env GOBIN 验证。",
               ]
-            : ["核对相关工具的安装目录与当前用户 PATH 顺序。"]
+            : isNpmMissing
+              ? [
+                  "将 npm 全局目录（AppData\\Roaming\\npm 或 NPM_CONFIG_PREFIX）加入用户级 PATH。",
+                  "执行后打开新终端运行 npm prefix -g 与 where pnpm 验证。",
+                ]
+              : isJavaMismatch
+                ? [
+                    "将用户变量 JAVA_HOME 与 PATH 中的首选 JDK 根目录保持一致。",
+                    "或在 Java / JDK 管理页选择目标 JDK 并点击“切换默认”以同步更新。",
+                  ]
+                : ["核对相关工具的安装目录与当前用户 PATH 顺序。"]
       ).map(t),
       commands: [
         {
@@ -1378,20 +1820,48 @@ export const webBackend = {
           changesEnvironment: false,
           requiresElevation: false,
         },
-        ...(isJavaMismatch
+        ...(isGobinMissing
           ? [
               {
-                label: t("检查当前 JAVA_HOME 与 java.exe"),
+                label: t("查看 Go GOPATH 与 GOBIN"),
                 shell: "CMD",
-                command: "echo %JAVA_HOME% && where java",
+                command: "go env GOBIN GOPATH",
                 changesEnvironment: false,
                 requiresElevation: false,
               },
             ]
-          : []),
+          : isNpmMissing
+            ? [
+                {
+                  label: t("查看 npm 全局前缀"),
+                  shell: "CMD",
+                  command: "npm prefix -g",
+                  changesEnvironment: false,
+                  requiresElevation: false,
+                },
+              ]
+            : isJavaMismatch
+              ? [
+                  {
+                    label: t("检查当前 JAVA_HOME 与 java.exe"),
+                    shell: "CMD",
+                    command: "echo %JAVA_HOME% && where java",
+                    changesEnvironment: false,
+                    requiresElevation: false,
+                  },
+                ]
+              : []),
       ],
       oneClickAvailable: Boolean(issue?.repairable),
-      oneClickLabel: issue?.repairable ? t("预览并一键修复用户环境") : undefined,
+      oneClickLabel: issue?.repairable
+        ? t(
+            isGobinMissing
+              ? "预览并将 GOBIN 加入用户 PATH"
+              : isNpmMissing
+                ? "预览并将 npm 全局目录加入用户 PATH"
+                : "预览并一键修复用户环境",
+          )
+        : undefined,
       requiresElevation: issueCode.includes("_系统"),
     };
   },
@@ -1625,12 +2095,30 @@ export const webBackend = {
           removed: ["E:\\Development\\Gradle\\gradle-8.5-missing\\bin"],
         },
       ];
+    } else if (issueCode === "PATH_TOOL_BIN_MISSING_用户_GOBIN") {
+      diffs = [
+        {
+          scope: "user",
+          variable: "PATH",
+          added: ["E:\\Development\\GoWorkspace\\bin"],
+          removed: [],
+        },
+      ];
+    } else if (issueCode === "PATH_TOOL_BIN_MISSING_用户_NPM") {
+      diffs = [
+        {
+          scope: "user",
+          variable: "PATH",
+          added: ["C:\\Users\\Developer\\AppData\\Roaming\\npm"],
+          removed: [],
+        },
+      ];
     }
     const plan = createPlan(
       "diagnostics",
       "updateUserEnvironment",
       `修复诊断项 ${issueCode}`,
-      "仅清理已验证的冗余/失效用户级环境变量，不修改系统级 PATH。",
+      "仅针对已验证的用户级环境变量进行最小风险修复，不修改系统级 PATH。",
       diffs,
       [
         { kind: "backup", description: "备份当前用户级环境变量", destructive: false },
@@ -1733,6 +2221,16 @@ export const webBackend = {
         state.userPathEntries = state.userPathEntries.filter(
           (entry) => !entry.includes("missing"),
         );
+      } else if (stored.issueCode === "PATH_TOOL_BIN_MISSING_用户_GOBIN") {
+        const gobin = "E:\\Development\\GoWorkspace\\bin";
+        if (!state.userPathEntries.some((entry) => entry.toLowerCase() === gobin.toLowerCase())) {
+          state.userPathEntries.push(gobin);
+        }
+      } else if (stored.issueCode === "PATH_TOOL_BIN_MISSING_用户_NPM") {
+        const npmDir = "C:\\Users\\Developer\\AppData\\Roaming\\npm";
+        if (!state.userPathEntries.some((entry) => entry.toLowerCase() === npmDir.toLowerCase())) {
+          state.userPathEntries.push(npmDir);
+        }
       }
       if (state.scan) state.scan = buildScan(state);
       message = `诊断项 ${stored.issueCode} 已完成安全修复。`;
@@ -1787,5 +2285,414 @@ export const webBackend = {
 
   async confirmApplicationUpdateStarted(): Promise<boolean> {
     return false;
+  },
+
+  async listLocalServices(): Promise<LocalServiceInfo[]> {
+    const state = loadState();
+    return state.services.map((service) => ({ ...service }));
+  },
+
+  async refreshLocalServices(): Promise<LocalServiceInfo[]> {
+    const state = loadState();
+    const now = new Date().toISOString();
+    state.services = state.services.map((service) => ({
+      ...service,
+      lastCheckedAt: now,
+    }));
+    saveState(state);
+    return state.services.map((service) => ({ ...service }));
+  },
+
+  async saveLocalServiceConfig(
+    config: LocalServiceConfig,
+  ): Promise<LocalServiceInfo[]> {
+    if (!Number.isInteger(config.port) || config.port < 1 || config.port > 65535) {
+      throw new Error("El puerto debe estar entre 1 y 65535.");
+    }
+    const state = loadState();
+    const now = new Date().toISOString();
+    state.services = state.services.map((service) => {
+      if (service.id !== config.serviceId) return service;
+      const serviceName = config.serviceName?.trim() || undefined;
+      const executablePath = config.executablePath?.trim() || undefined;
+      const dataDir = config.dataDir?.trim() || undefined;
+      const controlMode = serviceName ? "windowsService" : "process";
+      const hasInstall = Boolean(serviceName || executablePath || dataDir);
+      const nextStatus = !hasInstall
+        ? "notInstalled"
+        : service.status === "notInstalled"
+          ? "stopped"
+          : service.status;
+      return {
+        ...service,
+        port: config.port,
+        serviceName,
+        executablePath,
+        dataDir,
+        controlMode,
+        status: nextStatus,
+        connectionUri:
+          service.id === "memurai"
+            ? `redis://127.0.0.1:${config.port}`
+            : `postgresql://postgres@127.0.0.1:${config.port}/postgres`,
+        cliCommand:
+          service.id === "memurai"
+            ? `memurai-cli -h 127.0.0.1 -p ${config.port} ping`
+            : `psql -h 127.0.0.1 -p ${config.port} -U postgres`,
+        statusDetail:
+          nextStatus === "running"
+            ? `${service.displayName} escuchando en 127.0.0.1:${config.port}`
+            : nextStatus === "notInstalled"
+              ? "Sin ruta o servicio configurado"
+              : `${service.displayName} configurado (puerto ${config.port}, detenido)`,
+        lastCheckedAt: now,
+        lastActionMessage: `Configuración de ${service.displayName} guardada.`,
+      };
+    });
+    appendLog(
+      state,
+      makeUuid(),
+      "INFO",
+      `Configuración del servicio ${config.serviceId} actualizada (puerto ${config.port}).`,
+      config.dataDir ?? config.executablePath ?? state.dataRoot,
+    );
+    saveState(state);
+    return state.services.map((service) => ({ ...service }));
+  },
+
+  async controlLocalService(
+    serviceId: LocalServiceId,
+    action: LocalServiceAction,
+    elevated = false,
+  ): Promise<LocalServiceInfo[]> {
+    const state = loadState();
+    const now = new Date().toISOString();
+    const target = state.services.find((service) => service.id === serviceId);
+    if (!target) {
+      throw new Error(`Servicio no soportado: ${serviceId}`);
+    }
+    if (target.status === "notInstalled") {
+      throw new Error(
+        `${target.displayName} no está detectado todavía. Configura su ruta o nombre de servicio primero.`,
+      );
+    }
+    state.services = state.services.map((service) => {
+      if (service.id !== serviceId) return service;
+      if (action === "stop") {
+        return {
+          ...service,
+          status: "stopped",
+          pid: undefined,
+          statusDetail: `${service.displayName} detenido (puerto ${service.port})`,
+          lastCheckedAt: now,
+          lastActionMessage: `${service.displayName} detenido correctamente${elevated ? " (UAC)" : ""}.`,
+        };
+      }
+      const nextPid = service.id === "memurai" ? 14820 : 18340;
+      const verb = action === "restart" ? "reiniciado" : "iniciado";
+      return {
+        ...service,
+        status: "running",
+        pid: nextPid,
+        statusDetail: `${service.displayName} en ejecución en 127.0.0.1:${service.port}`,
+        lastCheckedAt: now,
+        lastActionMessage: `${service.displayName} ${verb} en el puerto ${service.port}${elevated ? " (UAC)" : ""}.`,
+      };
+    });
+    const ts = now.slice(11, 19);
+    const serviceLogs = state.serviceLogs[serviceId] ?? [];
+    serviceLogs.push(
+      `[${ts}] ${target.displayName}: ${action}${elevated ? " (RunAs/UAC)" : ""} en puerto ${target.port}`,
+    );
+    state.serviceLogs[serviceId] = serviceLogs.slice(-80);
+    appendLog(
+      state,
+      makeUuid(),
+      "INFO",
+      `Servicio ${target.displayName}: acción ${action} ejecutada.`,
+      target.dataDir ?? target.executablePath ?? target.serviceName ?? state.dataRoot,
+    );
+    saveState(state);
+    return state.services.map((service) => ({ ...service }));
+  },
+
+  async probeLocalService(serviceId: LocalServiceId): Promise<LocalServiceProbeResult> {
+    const state = loadState();
+    const service = state.services.find((item) => item.id === serviceId);
+    if (!service) {
+      throw new Error(`Servicio no soportado: ${serviceId}`);
+    }
+    const ok = service.status === "running";
+    const latencyMs = ok ? (serviceId === "memurai" ? 2 : 7) : 14;
+    const checkedAt = new Date().toISOString();
+    if (serviceId === "memurai") {
+      return {
+        serviceId,
+        ok,
+        latencyMs,
+        summary: ok
+          ? `PONG · 127.0.0.1:${service.port} responde correctamente`
+          : `Sin respuesta PONG en 127.0.0.1:${service.port}`,
+        rawOutput: ok
+          ? "PONG"
+          : `Could not connect to Memurai at 127.0.0.1:${service.port}: Connection refused`,
+        checkedAt,
+      };
+    }
+    return {
+      serviceId,
+      ok,
+      latencyMs,
+      summary: ok
+        ? `PostgreSQL acepta conexiones en 127.0.0.1:${service.port}`
+        : `PostgreSQL no acepta conexiones en 127.0.0.1:${service.port}`,
+      rawOutput: ok
+        ? `127.0.0.1:${service.port} - accepting connections`
+        : `127.0.0.1:${service.port} - no response`,
+      checkedAt,
+    };
+  },
+
+  async readLocalServiceLogs(
+    serviceId: LocalServiceId,
+    maxLines = 80,
+  ): Promise<LocalServiceLogsResult> {
+    const state = loadState();
+    const service = state.services.find((item) => item.id === serviceId);
+    if (!service) {
+      throw new Error(`Servicio no soportado: ${serviceId}`);
+    }
+    const lines = (state.serviceLogs[serviceId] ?? []).slice(-Math.max(10, maxLines));
+    return {
+      serviceId,
+      sourcePath:
+        serviceId === "postgresql"
+          ? `${state.dataRoot}\\logs\\postgresql-service.log`
+          : `${state.dataRoot}\\logs\\memurai-service.log`,
+      lines,
+      checkedAt: new Date().toISOString(),
+    };
+  },
+
+  async inspectLanguageDependencies(
+    languageId: LanguageEcosystemId,
+    projectPath?: string,
+  ): Promise<LanguageDependenciesSnapshot> {
+    const state = loadState();
+    const snapshot = state.dependencies[languageId];
+    const trimmedProject = projectPath?.trim();
+    if (trimmedProject !== undefined) {
+      snapshot.projectPath = trimmedProject || undefined;
+      snapshot.projectManifestFound = Boolean(trimmedProject);
+      if (languageId === "go" && trimmedProject && !snapshot.dependencies.some((d) => d.scope === "go.mod")) {
+        snapshot.dependencies.push({
+          name: "github.com/gin-gonic/gin",
+          version: "v1.10.0",
+          kind: "module",
+          indirect: false,
+          outdated: false,
+          scope: "go.mod",
+        });
+      }
+      if (languageId === "python" && trimmedProject) {
+        const venvEnv = snapshot.envVars.find((v) => v.name === "PROJECT_VENV");
+        if (venvEnv) {
+          venvEnv.value = `${trimmedProject.replace(/[\\/]+$/, "")}\\.venv`;
+          venvEnv.exists = true;
+        }
+      }
+    }
+    snapshot.inspectedAt = new Date().toISOString();
+    saveState(state);
+    return {
+      ...snapshot,
+      envVars: snapshot.envVars.map((envVar) => ({ ...envVar })),
+      dependencies: snapshot.dependencies.map((dep) => ({ ...dep })),
+      notes: [...snapshot.notes],
+    };
+  },
+
+  async runDependencyAction(
+    request: DependencyActionRequest,
+  ): Promise<DependencyActionResult> {
+    const state = loadState();
+    const snapshot = state.dependencies[request.languageId];
+    const pkg = request.packageName?.trim() ?? "";
+    const now = new Date().toISOString();
+    const nodeMgr =
+      snapshot.envVars.find((v) => v.name === "NODE_PACKAGE_MANAGER")?.value ?? "pnpm";
+    const hasPythonVenv = Boolean(
+      snapshot.envVars.find((v) => v.name === "PROJECT_VENV")?.exists,
+    );
+    let command = "";
+    let output = "";
+
+    if (request.action === "cleanCache") {
+      command =
+        request.languageId === "go"
+          ? "go clean -modcache"
+          : request.languageId === "node"
+            ? "npm cache clean --force"
+            : request.languageId === "python"
+              ? `${hasPythonVenv ? ".venv/python" : "python"} -m pip cache purge`
+              : "cargo cache --autoclean";
+      snapshot.cacheSizeLabel = "0 MB";
+      output = `Caché de ${snapshot.displayName} limpiada correctamente.`;
+    } else if (request.action === "tidy") {
+      command = "go mod tidy";
+      output = "Dependencias sincronizadas en go.mod y go.sum.";
+    } else if (request.action === "updateAll") {
+      const outdated = snapshot.dependencies.filter((item) => item.outdated);
+      if (outdated.length === 0) {
+        command =
+          request.languageId === "go"
+            ? "go get -u"
+            : request.languageId === "node"
+              ? `${nodeMgr} update`
+              : request.languageId === "python"
+                ? `${hasPythonVenv ? ".venv/python" : "python"} -m pip install --upgrade`
+                : "cargo update";
+        output = `Todas las dependencias de ${snapshot.displayName} ya están al día.`;
+      } else {
+        for (const item of outdated) {
+          item.version = item.latestVersion ?? item.version;
+          item.latestVersion = undefined;
+          item.outdated = false;
+        }
+        const names = outdated.map((d) => d.name).join(" ");
+        command =
+          request.languageId === "go"
+            ? `Actualizar ${outdated.length} dependencias Go`
+            : request.languageId === "node"
+              ? `${nodeMgr} update ${names}`
+              : request.languageId === "python"
+                ? `${hasPythonVenv ? ".venv/python" : "python"} -m pip install --upgrade ${names}`
+                : `Actualizar ${outdated.length} crates de Cargo`;
+        output = `${outdated.length} dependencias de ${snapshot.displayName} actualizadas correctamente.`;
+      }
+    } else if (request.action === "removePackage") {
+      if (!pkg) throw new Error("Debes indicar el nombre del paquete a quitar.");
+      const targetItem = snapshot.dependencies.find((item) => item.name === pkg);
+      command =
+        request.languageId === "go"
+          ? `go get ${pkg}@none`
+          : request.languageId === "node"
+            ? targetItem?.scope === "package.json"
+              ? `${nodeMgr} remove ${pkg}`
+              : `npm uninstall -g ${pkg}`
+            : request.languageId === "python"
+              ? `${hasPythonVenv ? ".venv/python" : "python"} -m pip uninstall -y ${pkg}`
+              : `cargo uninstall ${pkg}`;
+      snapshot.dependencies = snapshot.dependencies.filter((item) => item.name !== pkg);
+      output = `Se quitó ${pkg} de ${snapshot.displayName}.`;
+    } else if (request.action === "updatePackage") {
+      if (!pkg) throw new Error("Debes indicar el paquete a actualizar.");
+      const targetItem = snapshot.dependencies.find((item) => item.name === pkg);
+      const nextVersion = targetItem?.latestVersion ?? request.version?.trim() ?? "latest";
+      command =
+        request.languageId === "go"
+          ? `${targetItem?.kind === "globalBinary" ? "go install" : "go get"} ${pkg}@${nextVersion}`
+          : request.languageId === "node"
+            ? targetItem?.scope === "package.json"
+              ? `${nodeMgr} update ${pkg} --latest`
+              : `npm install -g ${pkg}@${nextVersion}`
+            : request.languageId === "python"
+              ? `${hasPythonVenv ? ".venv/python" : "python"} -m pip install --upgrade ${pkg}`
+              : `cargo install ${pkg}`;
+      if (targetItem) {
+        targetItem.version = nextVersion;
+        targetItem.latestVersion = undefined;
+        targetItem.outdated = false;
+      }
+      output = `${pkg} actualizado a ${nextVersion}.`;
+    } else if (request.action === "installGlobal" || request.action === "getPackage") {
+      if (!pkg) throw new Error("Ingresa la ruta o nombre del paquete.");
+      if (pkg.startsWith("-") || /\s/.test(pkg)) {
+        throw new Error("El nombre del paquete no es válido.");
+      }
+      const atIdx = pkg.lastIndexOf("@");
+      const rawName = atIdx > 0 ? pkg.slice(0, atIdx) : pkg;
+      const rawVer = atIdx > 0 ? pkg.slice(atIdx + 1) : undefined;
+      const version =
+        rawVer?.trim() ||
+        request.version?.trim() ||
+        (request.languageId === "go" ? "v1.0.0" : "latest");
+      const isGlobal = request.action === "installGlobal";
+      command =
+        request.languageId === "go"
+          ? `${isGlobal ? "go install" : "go get"} ${rawName}@${version}`
+          : request.languageId === "node"
+            ? isGlobal
+              ? `npm install -g ${rawName}@${version}`
+              : `${nodeMgr} add ${rawName}@${version}`
+            : request.languageId === "python"
+              ? `${hasPythonVenv ? ".venv/python" : "python"} -m pip install ${rawName}`
+              : `cargo install ${rawName}`;
+      const scope =
+        request.languageId === "go"
+          ? isGlobal
+            ? "GOBIN"
+            : "go.mod"
+          : request.languageId === "node"
+            ? isGlobal
+              ? "global"
+              : "package.json"
+            : request.languageId === "python"
+              ? hasPythonVenv
+                ? ".venv"
+                : "site-packages"
+              : "cargo";
+      const newItem: LanguageDependencyItem = {
+        name: rawName,
+        version,
+        kind:
+          request.languageId === "go"
+            ? isGlobal
+              ? "globalBinary"
+              : "module"
+            : request.languageId === "rust"
+              ? "crate"
+              : "package",
+        indirect: false,
+        outdated: false,
+        scope,
+        licenseOrSource:
+          request.languageId === "node" && !isGlobal
+            ? `${nodeMgr} · dependencies`
+            : request.languageId === "python" && hasPythonVenv
+              ? "pip (.venv)"
+              : undefined,
+      };
+      const existingIndex = snapshot.dependencies.findIndex(
+        (item) => item.name === rawName && item.scope === newItem.scope,
+      );
+      if (existingIndex >= 0) {
+        snapshot.dependencies[existingIndex] = newItem;
+      } else {
+        snapshot.dependencies.unshift(newItem);
+      }
+      output = `${rawName} (${version}) instalado correctamente.`;
+    }
+
+    snapshot.inspectedAt = now;
+    appendLog(
+      state,
+      makeUuid(),
+      "INFO",
+      `Dependencias ${snapshot.displayName}: ${command}`,
+      snapshot.projectPath ?? snapshot.executablePath ?? state.dataRoot,
+    );
+    saveState(state);
+    return {
+      success: true,
+      command,
+      output,
+      snapshot: {
+        ...snapshot,
+        envVars: snapshot.envVars.map((envVar) => ({ ...envVar })),
+        dependencies: snapshot.dependencies.map((dep) => ({ ...dep })),
+        notes: [...snapshot.notes],
+      },
+    };
   },
 };

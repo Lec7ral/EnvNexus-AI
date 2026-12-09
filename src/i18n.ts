@@ -6,6 +6,8 @@ type PatternEntry = [RegExp, (...args: string[]) => string];
 const traditionalChinese: Dictionary = {
   总览: "總覽",
   工具链: "工具鏈",
+  本地服务: "本機服務",
+  语言依赖: "語言相依",
   变更中心: "變更中心",
   诊断与日志: "診斷與日誌",
   命令说明: "命令說明",
@@ -91,6 +93,8 @@ const traditionalChinese: Dictionary = {
 const english: Dictionary = {
   总览: "Overview",
   工具链: "Toolchains",
+  本地服务: "Local services",
+  语言依赖: "Dependencies",
   变更中心: "Changes",
   诊断与日志: "Diagnostics & logs",
   命令说明: "Command reference",
@@ -202,11 +206,35 @@ const english: Dictionary = {
   日系轻量: "Japanese Light",
   "游戏 HUD": "Game HUD",
   专业极简: "Professional Minimal",
+  "Go 全局二进制目录 (GOBIN) 未加入 PATH": "Go global binary directory (GOBIN) is not in PATH",
+  "已检测到 Go 与 GOBIN 目录，但该目录不在用户 PATH 中；通过 go install 安装的工具可能无法直接执行。":
+    "Go and GOBIN were detected outside User PATH; tools installed via go install may not be runnable directly.",
+  "已检测到 Go 与 GOBIN / GOPATH\\bin 目录，但该目录不在用户或系统 PATH 中；通过 go install 安装的工具可能无法直接执行。":
+    "Go and GOBIN / GOPATH\\bin were detected outside User/System PATH; tools installed via go install may not be runnable directly.",
+  "npm 全局命令目录未加入 PATH": "Global npm bin directory is not in PATH",
+  "已检测到 Node.js，但 npm 全局目录不在用户 PATH 中；通过 npm install -g 安装的命令可能无法识别。":
+    "Node.js was detected, but the global npm directory is missing from User PATH; global commands from npm install -g may not be recognized.",
+  "已检测到 Node.js，但 npm 全局目录不在用户或系统 PATH 中；通过 npm install -g 安装的全局命令（如 pnpm、tsc）可能无法识别。":
+    "Node.js was detected, but the global npm directory is missing from User/System PATH; global commands from npm install -g may not be recognized.",
+  "预览并将 GOBIN 加入用户 PATH": "Preview adding GOBIN to User PATH",
+  "预览并将 npm 全局目录加入用户 PATH": "Preview adding global npm dir to User PATH",
+  "将 GOBIN（或 GOPATH\\bin）加入用户级 PATH，使 go install 安装的二进制可直接在终端运行。":
+    "Add GOBIN (or GOPATH\\bin) to User PATH so go install binaries can run directly from terminals.",
+  "执行后打开新终端运行 where gopls 或 go env GOBIN 验证。":
+    "After applying, open a new terminal and run where gopls or go env GOBIN to verify.",
+  "查看 Go GOPATH 与 GOBIN": "Check Go GOPATH and GOBIN",
+  "将 npm 全局目录（AppData\\Roaming\\npm 或 NPM_CONFIG_PREFIX）加入用户级 PATH。":
+    "Add the global npm prefix directory (AppData\\Roaming\\npm or NPM_CONFIG_PREFIX) to User PATH.",
+  "执行后打开新终端运行 npm prefix -g 与 where pnpm 验证。":
+    "After applying, open a new terminal and run npm prefix -g and where pnpm to verify.",
+  "查看 npm 全局前缀": "Check global npm prefix",
 };
 
 const japanese: Dictionary = {
   总览: "概要",
   工具链: "ツールチェーン",
+  本地服务: "ローカルサービス",
+  语言依赖: "言語の依存関係",
   变更中心: "変更センター",
   诊断与日志: "診断とログ",
   命令说明: "コマンド説明",
@@ -273,6 +301,8 @@ const japanese: Dictionary = {
 const korean: Dictionary = {
   总览: "개요",
   工具链: "도구 체인",
+  本地服务: "로컬 서비스",
+  语言依赖: "언어 종속성",
   变更中心: "변경 센터",
   诊断与日志: "진단 및 로그",
   命令说明: "명령 안내",
@@ -340,6 +370,8 @@ const spanish: Dictionary = {
   // Navigation & Shell
   总览: "Resumen",
   工具链: "Herramientas",
+  本地服务: "Servicios",
+  语言依赖: "Dependencias",
   变更中心: "Centro de cambios",
   诊断与日志: "Diagnóstico y registros",
   命令说明: "Comandos de terminal",
@@ -906,6 +938,32 @@ const spanish: Dictionary = {
   "Python.org Official Releases": "Versiones oficiales de Python.org",
   "Node.js Official Distribution": "Distribución oficial de Node.js",
   "Go Official Downloads": "Descargas oficiales de Go",
+  "Go 全局二进制目录 (GOBIN) 未加入 PATH":
+    "El directorio binario global de Go (GOBIN) no está en PATH",
+  "已检测到 Go 与 GOBIN 目录，但该目录不在用户 PATH 中；通过 go install 安装的工具可能无法直接执行。":
+    "Se detectaron Go y GOBIN, pero la carpeta no está en el PATH de usuario; las herramientas instaladas con «go install» podrían no ejecutarse directamente.",
+  "已检测到 Go 与 GOBIN / GOPATH\\bin 目录，但该目录不在用户或系统 PATH 中；通过 go install 安装的工具可能无法直接执行。":
+    "Se detectaron Go y GOBIN / GOPATH\\bin, pero la carpeta no está en el PATH de usuario ni del sistema; las herramientas instaladas con «go install» podrían no ejecutarse directamente.",
+  "npm 全局命令目录未加入 PATH":
+    "El directorio global de comandos npm no está en PATH",
+  "已检测到 Node.js，但 npm 全局目录不在用户 PATH 中；通过 npm install -g 安装的命令可能无法识别。":
+    "Se detectó Node.js, pero el directorio global de npm no está en el PATH de usuario; los comandos globales instalados con «npm install -g» podrían no reconocerse.",
+  "已检测到 Node.js，但 npm 全局目录不在用户或系统 PATH 中；通过 npm install -g 安装的全局命令（如 pnpm、tsc）可能无法识别。":
+    "Se detectó Node.js, pero el directorio global de npm no está en el PATH de usuario ni del sistema; los comandos globales instalados con «npm install -g» podrían no reconocerse.",
+  "预览并将 GOBIN 加入用户 PATH":
+    "Previsualizar y añadir GOBIN al PATH de usuario",
+  "预览并将 npm 全局目录加入用户 PATH":
+    "Previsualizar y añadir el directorio global npm al PATH",
+  "将 GOBIN（或 GOPATH\\bin）加入用户级 PATH，使 go install 安装的二进制可直接在终端运行。":
+    "Añade GOBIN (o GOPATH\\bin) al PATH de usuario para ejecutar directamente los binarios instalados con «go install».",
+  "执行后打开新终端运行 where gopls 或 go env GOBIN 验证。":
+    "Tras aplicarlo, abre una terminal nueva y ejecuta «where gopls» o «go env GOBIN» para comprobarlo.",
+  "查看 Go GOPATH 与 GOBIN": "Comprobar GOPATH y GOBIN de Go",
+  "将 npm 全局目录（AppData\\Roaming\\npm 或 NPM_CONFIG_PREFIX）加入用户级 PATH。":
+    "Añade el directorio global de npm (AppData\\Roaming\\npm o NPM_CONFIG_PREFIX) al PATH de usuario.",
+  "执行后打开新终端运行 npm prefix -g 与 where pnpm 验证。":
+    "Tras aplicarlo, abre una terminal nueva y ejecuta «npm prefix -g» y «where pnpm» para comprobarlo.",
+  "查看 npm 全局前缀": "Comprobar prefijo global de npm",
 };
 
 const spanishPatterns: PatternEntry[] = [

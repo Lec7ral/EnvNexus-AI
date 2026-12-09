@@ -40,11 +40,19 @@ import type {
   ApplicationUpdateAsset,
   ApplicationUpdateProgress,
   BootstrapState,
+  DependencyActionResult,
   DiagnosticGuidance,
   DiagnosticIssue,
   EnvironmentBackupSummary,
   EnvironmentScan,
   HealthLevel,
+  LanguageDependenciesSnapshot,
+  LanguageEcosystemId,
+  LocalServiceAction,
+  LocalServiceId,
+  LocalServiceInfo,
+  LocalServiceLogsResult,
+  LocalServiceProbeResult,
   OperationLogEntry,
   OperationPlan,
   OperationProgress,
@@ -55,6 +63,18 @@ import type {
   TerminalCommandStatus,
   VersionCatalog,
 } from "./types";
+import {
+  renderDashboardServicesCard,
+  renderServicesView,
+  validateServiceConfigInput,
+  type ServiceElevationPrompt,
+} from "./services-view";
+import { isElevationRequiredError } from "./services-deps-rules";
+import {
+  renderDependenciesView,
+  validateDependencyPackageInput,
+  type DependencyFilterKind,
+} from "./dependencies-view";
 
 type ToolView = Omit<ToolInventory, "scannedAt"> & {
   scannedAt?: string;
@@ -87,6 +107,8 @@ type ApplicationUpdateStatus = {
 const navItems: Array<{ id: ViewId; label: string; icon: keyof typeof icons }> = [
   { id: "dashboard", label: "总览", icon: "LayoutDashboard" },
   { id: "tools", label: "工具链", icon: "Blocks" },
+  { id: "services", label: "本地服务", icon: "ServerCog" },
+  { id: "dependencies", label: "语言依赖", icon: "PackageCheck" },
   { id: "changes", label: "变更中心", icon: "GitCompareArrows" },
   { id: "diagnostics", label: "诊断与日志", icon: "Activity" },
   { id: "commands", label: "命令说明", icon: "SquareTerminal" },
@@ -129,6 +151,24 @@ const state: {
   applicationUpdate?: ApplicationUpdateStatus;
   toolSearchQuery: string;
   toolFilter: string;
+  services: LocalServiceInfo[];
+  servicesLoading: boolean;
+  serviceBusyId?: string;
+  serviceProbingId?: string;
+  serviceProbeResults: Map<string, LocalServiceProbeResult>;
+  expandedServiceConfigs: Set<string>;
+  expandedServiceLogs: Set<string>;
+  serviceLogs: Map<string, LocalServiceLogsResult>;
+  loadingServiceLogIds: Set<string>;
+  serviceElevationPrompt?: ServiceElevationPrompt;
+  selectedEcosystem: LanguageEcosystemId;
+  dependenciesSnapshot?: LanguageDependenciesSnapshot;
+  dependenciesProjectPath: string;
+  dependenciesQuery: string;
+  dependenciesFilter: DependencyFilterKind;
+  dependenciesLoading: boolean;
+  dependenciesBusy: boolean;
+  lastDependencyResult?: DependencyActionResult;
 } = {
   view: storedNavigation.view,
   trayReady: false,
@@ -149,6 +189,19 @@ const state: {
   selectedAiProviderId: storedNavigation.selectedAiProviderId,
   toolSearchQuery: "",
   toolFilter: "all",
+  services: [],
+  servicesLoading: false,
+  serviceProbeResults: new Map(),
+  expandedServiceConfigs: new Set(),
+  expandedServiceLogs: new Set(),
+  serviceLogs: new Map(),
+  loadingServiceLogIds: new Set(),
+  selectedEcosystem: "go",
+  dependenciesProjectPath: "",
+  dependenciesQuery: "",
+  dependenciesFilter: "all",
+  dependenciesLoading: false,
+  dependenciesBusy: false,
 };
 
 let toolContextPromise: Promise<void> | undefined;
@@ -381,6 +434,30 @@ function renderView(score: number): string {
       return renderTools();
     case "tool-detail":
       return renderToolDetail();
+    case "services":
+      return renderServicesView({
+        services: state.services,
+        loading: state.servicesLoading,
+        busyServiceId: state.serviceBusyId,
+        probingServiceId: state.serviceProbingId,
+        expandedConfigIds: state.expandedServiceConfigs,
+        probeResults: state.serviceProbeResults,
+        expandedLogIds: state.expandedServiceLogs,
+        serviceLogs: state.serviceLogs,
+        loadingLogIds: state.loadingServiceLogIds,
+        elevationPrompt: state.serviceElevationPrompt,
+      });
+    case "dependencies":
+      return renderDependenciesView({
+        languageId: state.selectedEcosystem,
+        snapshot: state.dependenciesSnapshot,
+        projectPathInput: state.dependenciesProjectPath,
+        searchQuery: state.dependenciesQuery,
+        filter: state.dependenciesFilter,
+        loading: state.dependenciesLoading,
+        busyAction: state.dependenciesBusy,
+        lastResult: state.lastDependencyResult,
+      });
     case "changes":
       return renderChanges();
     case "diagnostics":
@@ -459,6 +536,7 @@ function renderDashboard(score: number): string {
         </button>
       </article>
     </div>
+    ${renderDashboardServicesCard(state.services)}
     <div class="section-heading">
       <div><p class="eyebrow">TOOLCHAINS</p><h2>默认工具链</h2></div>
       <button class="text-button" data-nav="tools">管理全部 ${icon("ArrowRight", 15)}</button>
@@ -689,6 +767,7 @@ function renderToolDetail(): string {
         </div>
       </section>
       ${tool.id === "maven" ? `<aside class="tool-dependency-note"><div>${icon("Coffee", 17)}<span>Maven 运行需要 JDK。安装前会检查可用的 Java 环境。</span></div><button class="text-button" data-open-tool="java">管理 Java / JDK ${icon("ArrowUpRight", 14)}</button></aside>` : ""}
+      ${["go", "node", "python", "rust"].includes(tool.id) ? `<aside class="tool-dependency-note"><div>${icon("PackageCheck", 17)}<span>Inspecciona binarios globales, variables de módulos y paquetes instalados de ${escapeHtml(tool.displayName)}.</span></div><button class="text-button" data-open-dependencies="${escapeHtml(tool.id)}">Gestionar dependencias ${icon("ArrowUpRight", 14)}</button></aside>` : ""}
       <div class="tool-detail-columns">
         <section class="tool-detail-section panel">
           <div class="drawer-section-title"><div><p class="eyebrow">INSTALLED VERSIONS</p><h3>本机已安装版本</h3></div><span>${tool.installedVersions.length}</span></div>
@@ -911,6 +990,7 @@ function isDirectDiagnosticRepair(issue: DiagnosticIssue): boolean {
     issue.code.startsWith("PATH_MISSING_用户") ||
     issue.code.startsWith("PATH_EMPTY_用户") ||
     issue.code.startsWith("PATH_RELATIVE_用户") ||
+    issue.code.startsWith("PATH_TOOL_BIN_MISSING_用户_") ||
     issue.code.startsWith("ENV_DUPLICATE_SCOPE_")
   );
 }
@@ -1600,9 +1680,13 @@ function bindEvents(root: HTMLElement): void {
   );
   root.querySelectorAll<HTMLElement>("[data-nav]").forEach((element) => {
     element.addEventListener("click", () => {
-      state.view = element.dataset.nav as ViewId;
+      const nextView = element.dataset.nav as ViewId;
+      if (nextView !== state.view) state.notice = undefined;
+      state.view = nextView;
       if (state.view !== "tool-detail") state.selectedToolId = undefined;
       render();
+      if (state.view === "services") void loadServices();
+      if (state.view === "dependencies") void loadDependencies();
       if (state.view === "changes") void loadBackups();
       if (state.view === "diagnostics") void loadLogs();
       if (state.view === "commands") void loadTerminalCommands();
@@ -2313,6 +2397,286 @@ function bindEvents(root: HTMLElement): void {
       render();
     });
   });
+
+  // Services view & Dashboard quick service controls
+  root.querySelector("#refresh-local-services")?.addEventListener("click", () => void loadServices(true));
+  root.querySelectorAll<HTMLButtonElement>("[data-service-action]").forEach((button) => {
+    button.addEventListener("click", async () => {
+      const serviceId = button.dataset.serviceId as LocalServiceId | undefined;
+      const action = button.dataset.serviceAction as LocalServiceAction | undefined;
+      const elevated = button.dataset.serviceElevated === "true";
+      if (!serviceId || !action || state.serviceBusyId) return;
+      state.serviceBusyId = serviceId;
+      state.error = undefined;
+      render();
+      try {
+        state.services = await backend.controlLocalService(serviceId, action, elevated);
+        state.serviceElevationPrompt = undefined;
+        const updated = state.services.find((item) => item.id === serviceId);
+        if (updated?.lastActionMessage) state.notice = updated.lastActionMessage;
+        if (state.expandedServiceLogs.has(serviceId)) {
+          void loadServiceLogs(serviceId);
+        }
+      } catch (error) {
+        const message = String(error);
+        if (isElevationRequiredError(message)) {
+          state.serviceElevationPrompt = { serviceId, action, message };
+        }
+        state.error = `No se pudo ejecutar la acción en ${serviceId}: ${message.replace("[ELEVATION_REQUIRED]", "").trim()}`;
+      } finally {
+        state.serviceBusyId = undefined;
+        render();
+      }
+    });
+  });
+  root.querySelectorAll<HTMLButtonElement>("[data-probe-service]").forEach((button) => {
+    button.addEventListener("click", async () => {
+      const serviceId = button.dataset.probeService as LocalServiceId | undefined;
+      if (!serviceId || state.serviceProbingId || !backend.probeLocalService) return;
+      state.serviceProbingId = serviceId;
+      state.error = undefined;
+      render();
+      try {
+        const result = await backend.probeLocalService(serviceId);
+        state.serviceProbeResults.set(serviceId, result);
+        if (result.ok) {
+          state.notice = `${result.summary} (${result.latencyMs} ms)`;
+          state.error = undefined;
+        } else {
+          state.error = `${result.summary} (${result.latencyMs} ms)`;
+          state.notice = undefined;
+        }
+      } catch (error) {
+        state.error = `No se pudo probar la conexión de ${serviceId}: ${String(error)}`;
+      } finally {
+        state.serviceProbingId = undefined;
+        render();
+      }
+    });
+  });
+  root.querySelectorAll<HTMLButtonElement>("[data-toggle-service-logs]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const serviceId = button.dataset.toggleServiceLogs as LocalServiceId | undefined;
+      if (!serviceId) return;
+      if (state.expandedServiceLogs.has(serviceId)) {
+        state.expandedServiceLogs.delete(serviceId);
+        render();
+      } else {
+        state.expandedServiceLogs.add(serviceId);
+        void loadServiceLogs(serviceId);
+      }
+    });
+  });
+  root.querySelectorAll<HTMLButtonElement>("[data-refresh-service-logs]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const serviceId = button.dataset.refreshServiceLogs as LocalServiceId | undefined;
+      if (!serviceId) return;
+      void loadServiceLogs(serviceId);
+    });
+  });
+  root.querySelectorAll<HTMLButtonElement>("[data-toggle-service-config]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const serviceId = button.dataset.toggleServiceConfig;
+      if (!serviceId) return;
+      if (state.expandedServiceConfigs.has(serviceId)) {
+        state.expandedServiceConfigs.delete(serviceId);
+      } else {
+        state.expandedServiceConfigs.add(serviceId);
+      }
+      render();
+    });
+  });
+  root.querySelectorAll<HTMLFormElement>("[data-service-config-form]").forEach((form) => {
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const serviceId = form.dataset.serviceConfigForm as LocalServiceId | undefined;
+      if (!serviceId) return;
+      const data = new FormData(form);
+      const validated = validateServiceConfigInput({
+        serviceId,
+        portRaw: String(data.get("port") ?? ""),
+        serviceName: String(data.get("serviceName") ?? ""),
+        executablePath: String(data.get("executablePath") ?? ""),
+        dataDir: String(data.get("dataDir") ?? ""),
+      });
+      if (!validated.ok) {
+        state.error = validated.error;
+        render();
+        return;
+      }
+      state.serviceBusyId = serviceId;
+      state.error = undefined;
+      render();
+      try {
+        state.services = await backend.saveLocalServiceConfig(validated.config);
+        state.serviceElevationPrompt = undefined;
+        const savedService = state.services.find((item) => item.id === serviceId);
+        const displayName =
+          savedService?.displayName ??
+          (serviceId === "memurai" ? "Memurai (Redis)" : "PostgreSQL");
+        state.notice = `Configuración de ${displayName} guardada.`;
+      } catch (error) {
+        state.error = `Error al guardar configuración de servicio: ${String(error)}`;
+      } finally {
+        state.serviceBusyId = undefined;
+        render();
+      }
+    });
+  });
+  root.querySelectorAll<HTMLButtonElement>("[data-copy-text]").forEach((button) => {
+    button.addEventListener("click", async () => {
+      const text = button.dataset.copyText;
+      if (!text) return;
+      try {
+        await navigator.clipboard.writeText(text);
+        state.notice = "Texto copiado al portapapeles.";
+        render();
+      } catch {
+        window.prompt(tr("请复制下面的命令："), text);
+      }
+    });
+  });
+
+  // Language Dependencies view
+  root.querySelectorAll<HTMLButtonElement>("[data-open-dependencies]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const eco = button.dataset.openDependencies as LanguageEcosystemId | undefined;
+      if (eco) state.selectedEcosystem = eco;
+      state.view = "dependencies";
+      state.selectedToolId = undefined;
+      render();
+      void loadDependencies();
+    });
+  });
+  root.querySelectorAll<HTMLButtonElement>("[data-dep-lang]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const lang = button.dataset.depLang as LanguageEcosystemId | undefined;
+      if (!lang || lang === state.selectedEcosystem) return;
+      state.selectedEcosystem = lang;
+      state.dependenciesProjectPath = "";
+      state.dependenciesQuery = "";
+      state.dependenciesFilter = "all";
+      state.lastDependencyResult = undefined;
+      render();
+      void loadDependencies();
+    });
+  });
+  root.querySelector("#refresh-dependencies")?.addEventListener("click", () => {
+    const projectInput = root.querySelector<HTMLInputElement>("#deps-project-path")?.value.trim();
+    if (projectInput !== undefined) state.dependenciesProjectPath = projectInput;
+    void loadDependencies();
+  });
+  root.querySelector("#deps-update-all")?.addEventListener("click", () => {
+    const projectInput = root.querySelector<HTMLInputElement>("#deps-project-path")?.value.trim();
+    if (projectInput !== undefined) state.dependenciesProjectPath = projectInput;
+    void runDepAction({
+      languageId: state.selectedEcosystem,
+      action: "updateAll",
+      projectPath: state.dependenciesProjectPath || undefined,
+    });
+  });
+  root.querySelector("#inspect-project-deps")?.addEventListener("click", () => {
+    state.dependenciesProjectPath =
+      root.querySelector<HTMLInputElement>("#deps-project-path")?.value.trim() ?? "";
+    void loadDependencies();
+  });
+  root.querySelector("#browse-project-deps")?.addEventListener("click", async () => {
+    const selected = isTauriRuntime()
+      ? await open({
+          directory: true,
+          multiple: false,
+          defaultPath: state.dependenciesProjectPath || undefined,
+          title: "Seleccionar carpeta del proyecto",
+        })
+      : window.prompt("Ingresa la ruta de la carpeta del proyecto:", state.dependenciesProjectPath);
+    if (typeof selected === "string" && selected.trim()) {
+      state.dependenciesProjectPath = selected.trim();
+      render();
+      void loadDependencies();
+    }
+  });
+  root.querySelector<HTMLInputElement>("#deps-search")?.addEventListener("input", (event) => {
+    state.dependenciesQuery = (event.currentTarget as HTMLInputElement).value;
+    render();
+    const restoredSearch = document.querySelector<HTMLInputElement>("#deps-search");
+    if (restoredSearch) {
+      restoredSearch.focus();
+      const len = restoredSearch.value.length;
+      restoredSearch.setSelectionRange(len, len);
+    }
+  });
+  root.querySelectorAll<HTMLButtonElement>("[data-dep-filter]").forEach((button) => {
+    button.addEventListener("click", () => {
+      state.dependenciesFilter = (button.dataset.depFilter as DependencyFilterKind) ?? "all";
+      render();
+    });
+  });
+  root.querySelector("#deps-reset-filter")?.addEventListener("click", () => {
+    state.dependenciesQuery = "";
+    state.dependenciesFilter = "all";
+    render();
+  });
+  const handleInstallSpec = async (action: "installGlobal" | "getPackage"): Promise<void> => {
+    const raw = root.querySelector<HTMLInputElement>("#deps-install-spec")?.value ?? "";
+    const parsed = validateDependencyPackageInput(raw);
+    if (!parsed.ok) {
+      state.error = parsed.error;
+      render();
+      return;
+    }
+    const projectInput = root.querySelector<HTMLInputElement>("#deps-project-path")?.value.trim();
+    if (projectInput !== undefined) state.dependenciesProjectPath = projectInput;
+    await runDepAction({
+      languageId: state.selectedEcosystem,
+      action,
+      packageName: parsed.packageName,
+      version: parsed.version,
+      projectPath: state.dependenciesProjectPath || undefined,
+    });
+  };
+  root.querySelector("#deps-install-global")?.addEventListener("click", () => {
+    void handleInstallSpec("installGlobal");
+  });
+  root.querySelector("#deps-install-project")?.addEventListener("click", () => {
+    void handleInstallSpec("getPackage");
+  });
+  root.querySelectorAll<HTMLButtonElement>("[data-dep-action]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const action = button.dataset.depAction as "tidy" | "cleanCache" | undefined;
+      if (!action) return;
+      const projectInput = root.querySelector<HTMLInputElement>("#deps-project-path")?.value.trim();
+      if (projectInput !== undefined) state.dependenciesProjectPath = projectInput;
+      void runDepAction({
+        languageId: state.selectedEcosystem,
+        action,
+        projectPath: state.dependenciesProjectPath || undefined,
+      });
+    });
+  });
+  root.querySelectorAll<HTMLButtonElement>("[data-dep-update]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const encoded = button.dataset.depUpdate;
+      if (!encoded) return;
+      void runDepAction({
+        languageId: state.selectedEcosystem,
+        action: "updatePackage",
+        packageName: decodeURIComponent(encoded),
+        projectPath: state.dependenciesProjectPath || undefined,
+      });
+    });
+  });
+  root.querySelectorAll<HTMLButtonElement>("[data-dep-remove]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const encoded = button.dataset.depRemove;
+      if (!encoded) return;
+      void runDepAction({
+        languageId: state.selectedEcosystem,
+        action: "removePackage",
+        packageName: decodeURIComponent(encoded),
+        projectPath: state.dependenciesProjectPath || undefined,
+      });
+    });
+  });
 }
 
 async function checkForApplicationUpdate(
@@ -2491,6 +2855,80 @@ async function loadLogs(): Promise<void> {
     state.error = `读取操作日志失败：${String(error)}`;
   }
   render();
+}
+
+async function loadServices(refresh = false): Promise<void> {
+  if (!backend.listLocalServices) return;
+  state.servicesLoading = true;
+  render();
+  try {
+    state.services =
+      refresh && backend.refreshLocalServices
+        ? await backend.refreshLocalServices()
+        : await backend.listLocalServices();
+    state.error = undefined;
+  } catch (error) {
+    state.error = `No se pudieron leer los servicios locales: ${String(error)}`;
+  } finally {
+    state.servicesLoading = false;
+    render();
+  }
+}
+
+async function loadServiceLogs(serviceId: LocalServiceId): Promise<void> {
+  if (!backend.readLocalServiceLogs) return;
+  state.loadingServiceLogIds.add(serviceId);
+  render();
+  try {
+    const result = await backend.readLocalServiceLogs(serviceId, 80);
+    state.serviceLogs.set(serviceId, result);
+  } catch (error) {
+    state.error = `No se pudieron leer los logs de ${serviceId}: ${String(error)}`;
+  } finally {
+    state.loadingServiceLogIds.delete(serviceId);
+    render();
+  }
+}
+
+async function loadDependencies(): Promise<void> {
+  state.dependenciesLoading = true;
+  render();
+  try {
+    const snapshot = await backend.inspectLanguageDependencies(
+      state.selectedEcosystem,
+      state.dependenciesProjectPath || undefined,
+    );
+    state.dependenciesSnapshot = snapshot;
+    if (!state.dependenciesProjectPath && snapshot.projectPath) {
+      state.dependenciesProjectPath = snapshot.projectPath;
+    }
+    state.error = undefined;
+  } catch (error) {
+    state.error = `No se pudieron inspeccionar las dependencias: ${String(error)}`;
+  } finally {
+    state.dependenciesLoading = false;
+    render();
+  }
+}
+
+async function runDepAction(
+  request: Parameters<typeof backend.runDependencyAction>[0],
+): Promise<void> {
+  if (state.dependenciesBusy) return;
+  state.dependenciesBusy = true;
+  state.error = undefined;
+  render();
+  try {
+    const result = await backend.runDependencyAction(request);
+    state.lastDependencyResult = result;
+    state.dependenciesSnapshot = result.snapshot;
+    state.notice = result.output;
+  } catch (error) {
+    state.error = `Error al ejecutar acción de dependencia: ${String(error)}`;
+  } finally {
+    state.dependenciesBusy = false;
+    render();
+  }
 }
 
 async function applyPendingPlan(): Promise<void> {
@@ -2860,12 +3298,16 @@ export async function startApp(): Promise<void> {
       trayReady,
       aiSettings,
       terminalCommands,
+      services,
     ] = await Promise.all([
       backend.bootstrap(),
       backend.appPreferences(),
       backend.trayReady(),
       backend.aiSettings(),
       backend.terminalCommandsStatus(),
+      backend.listLocalServices
+        ? backend.listLocalServices().catch(() => [])
+        : Promise.resolve([]),
     ]);
     await context;
     state.bootstrap = bootstrap;
@@ -2873,6 +3315,7 @@ export async function startApp(): Promise<void> {
     state.trayReady = trayReady;
     state.aiSettings = aiSettings;
     state.terminalCommands = terminalCommands;
+    state.services = services;
     if (
       !state.selectedAiProviderId ||
       !aiSettings.providers.some(
@@ -2892,6 +3335,9 @@ export async function startApp(): Promise<void> {
       state.selectedToolId = undefined;
     }
     render();
+    if (state.view === "dependencies") {
+      void loadDependencies();
+    }
     const completedUpdate = await backend.confirmApplicationUpdateStarted();
     if (completedUpdate) {
       state.notice =

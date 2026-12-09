@@ -133,7 +133,7 @@ export interface AppPreferences {
 }
 
 export type TrayAction =
-  | { kind: "navigate"; view: "dashboard" | "tools" | "diagnostics" | "settings" }
+  | { kind: "navigate"; view: "dashboard" | "tools" | "services" | "dependencies" | "diagnostics" | "settings" }
   | { kind: "scan" }
   | { kind: "openTool"; toolId: string }
   | { kind: "selectAiProvider"; providerId: string }
@@ -295,4 +295,112 @@ export interface OperationResult {
   status: string;
   message: string;
   installationPath?: string;
+}
+
+export type LocalServiceId = "memurai" | "postgresql";
+export type LocalServiceStatusKind = "running" | "stopped" | "notInstalled" | "error";
+export type LocalServiceControlMode = "windowsService" | "process";
+export type LocalServiceAction = "start" | "stop" | "restart";
+
+export interface LocalServiceConfig {
+  serviceId: LocalServiceId;
+  serviceName?: string;
+  executablePath?: string;
+  dataDir?: string;
+  port: number;
+}
+
+export interface LocalServiceInfo {
+  id: LocalServiceId;
+  displayName: string;
+  engineLabel: string;
+  status: LocalServiceStatusKind;
+  controlMode: LocalServiceControlMode;
+  version?: string;
+  port: number;
+  host: string;
+  serviceName?: string;
+  executablePath?: string;
+  dataDir?: string;
+  pid?: number;
+  connectionUri: string;
+  cliCommand: string;
+  statusDetail: string;
+  lastCheckedAt: string;
+  lastActionMessage?: string;
+}
+
+export interface LocalServiceProbeResult {
+  serviceId: LocalServiceId;
+  ok: boolean;
+  latencyMs: number;
+  summary: string;
+  rawOutput: string;
+  checkedAt: string;
+}
+
+export interface LocalServiceLogsResult {
+  serviceId: LocalServiceId;
+  sourcePath?: string;
+  lines: string[];
+  checkedAt: string;
+}
+
+export type LanguageEcosystemId = "go" | "node" | "python" | "rust";
+export type DependencyItemKind = "module" | "globalBinary" | "package" | "crate";
+export type DependencyActionKind =
+  | "installGlobal"
+  | "getPackage"
+  | "updatePackage"
+  | "updateAll"
+  | "removePackage"
+  | "tidy"
+  | "cleanCache";
+
+export interface LanguageEnvVar {
+  name: string;
+  value: string;
+  description: string;
+  exists: boolean;
+}
+
+export interface LanguageDependencyItem {
+  name: string;
+  version: string;
+  latestVersion?: string;
+  kind: DependencyItemKind;
+  indirect: boolean;
+  outdated: boolean;
+  scope: string;
+  binaryPath?: string;
+  licenseOrSource?: string;
+}
+
+export interface LanguageDependenciesSnapshot {
+  languageId: LanguageEcosystemId;
+  displayName: string;
+  runtimeVersion?: string;
+  executablePath?: string;
+  projectPath?: string;
+  projectManifestFound: boolean;
+  envVars: LanguageEnvVar[];
+  dependencies: LanguageDependencyItem[];
+  cacheSizeLabel?: string;
+  inspectedAt: string;
+  notes: string[];
+}
+
+export interface DependencyActionRequest {
+  languageId: LanguageEcosystemId;
+  action: DependencyActionKind;
+  packageName?: string;
+  version?: string;
+  projectPath?: string;
+}
+
+export interface DependencyActionResult {
+  success: boolean;
+  command: string;
+  output: string;
+  snapshot: LanguageDependenciesSnapshot;
 }

@@ -8,7 +8,9 @@ import {
   siGradle,
   siNodedotjs,
   siPhp,
+  siPostgresql,
   siPython,
+  siRedis,
   siRuby,
   siRust,
   type SimpleIcon,
@@ -39,6 +41,9 @@ const brands: Record<string, ToolBrand> = {
   gradle: { icon: siGradle, color: "#20A39E" },
   cmake: { icon: siCmake, color: "#1684C7" },
   adb: { icon: siAndroid, color: "#3DDC84", accentIcon: "terminal" },
+  memurai: { icon: siRedis, color: "#DC382D" },
+  redis: { icon: siRedis, color: "#DC382D" },
+  postgresql: { icon: siPostgresql, color: "#78b4ff" },
 };
 
 const accentPaths: Record<NonNullable<ToolBrand["accentIcon"]>, string> = {

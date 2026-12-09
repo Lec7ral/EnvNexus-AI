@@ -239,6 +239,24 @@ pub fn guidance_for(
                 commands.extend(switch_commands("jdk", &version.path));
             }
         }
+        "PATH_TOOL_BIN_MISSING_用户_GOBIN" => {
+            one_click_available = true;
+            one_click_label = Some("预览并将 GOBIN 加入用户 PATH".to_string());
+            recommendations.extend([
+                "将 GOBIN（或 GOPATH\\bin）加入用户级 PATH，使 go install 安装的二进制可直接在终端运行。".to_string(),
+                "执行后打开新终端运行 where gopls 或 go env GOBIN 验证。".to_string(),
+            ]);
+            commands.push(read_command("查看 Go GOPATH 与 GOBIN", "go env GOBIN GOPATH"));
+        }
+        "PATH_TOOL_BIN_MISSING_用户_NPM" => {
+            one_click_available = true;
+            one_click_label = Some("预览并将 npm 全局目录加入用户 PATH".to_string());
+            recommendations.extend([
+                "将 npm 全局目录（AppData\\Roaming\\npm 或 NPM_CONFIG_PREFIX）加入用户级 PATH。".to_string(),
+                "执行后打开新终端运行 npm prefix -g 与 where pnpm 验证。".to_string(),
+            ]);
+            commands.push(read_command("查看 npm 全局安装前缀", "npm prefix -g"));
+        }
         _ => {
             recommendations.extend([
                 "先执行只读命令确认现状，再在工具详情中选择目标版本。".to_string(),
@@ -302,6 +320,8 @@ pub fn issue_tool_id(code: &str) -> Option<&'static str> {
         ("ANDROID_SDK", "android-sdk"),
         ("ANDROID_NDK", "android-ndk"),
         ("ANDROID", "android-sdk"),
+        ("GOBIN", "go"),
+        ("NPM", "node"),
         ("PYTHON", "python"),
         ("GRADLE", "gradle"),
         ("NODE", "node"),
@@ -327,6 +347,7 @@ fn direct_environment_repair(code: &str) -> bool {
         || code.starts_with("PATH_MISSING_用户")
         || code.starts_with("PATH_EMPTY_用户")
         || code.starts_with("PATH_RELATIVE_用户")
+        || code.starts_with("PATH_TOOL_BIN_MISSING_用户_")
         || code.starts_with("ENV_DUPLICATE_SCOPE_")
 }
 

@@ -504,6 +504,100 @@ fn normalize_path_key(value: &str) -> String {
     trimmed.replace('/', "\\").to_ascii_lowercase()
 }
 
+pub fn resolve_gobin_dir(user: &EnvironmentMap, system: &EnvironmentMap) -> Option<PathBuf> {
+    if let Some(gobin) = get_case_insensitive(user, "GOBIN")
+        .or_else(|| get_case_insensitive(system, "GOBIN"))
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    {
+        return Some(PathBuf::from(gobin));
+    }
+    if let Some(gopath) = get_case_insensitive(user, "GOPATH")
+        .or_else(|| get_case_insensitive(system, "GOPATH"))
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        && let Some(first) = std::env::split_paths(gopath).next()
+    {
+        return Some(first.join("bin"));
+    }
+    let home = get_case_insensitive(user, "USERPROFILE")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("USERPROFILE").map(PathBuf::from))
+        .or_else(|| std::env::var_os("HOME").map(PathBuf::from))?;
+    Some(home.join("go").join("bin"))
+}
+
+pub fn resolve_npm_global_dir(
+    user: &EnvironmentMap,
+    system: &EnvironmentMap,
+) -> Option<PathBuf> {
+    if let Some(prefix) = get_case_insensitive(user, "NPM_CONFIG_PREFIX")
+        .or_else(|| get_case_insensitive(system, "NPM_CONFIG_PREFIX"))
+        .or_else(|| get_case_insensitive(user, "npm_config_prefix"))
+        .or_else(|| get_case_insensitive(system, "npm_config_prefix"))
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    {
+        let root = PathBuf::from(prefix);
+        #[cfg(windows)]
+        return Some(root);
+        #[cfg(not(windows))]
+        return Some(root.join("bin"));
+    }
+    if let Some(appdata) = get_case_insensitive(user, "APPDATA")
+        .or_else(|| get_case_insensitive(system, "APPDATA"))
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("APPDATA").map(PathBuf::from))
+    {
+        return Some(appdata.join("npm"));
+    }
+    None
+}
+
+pub fn path_contains_dir(
+    user: &EnvironmentMap,
+    system: &EnvironmentMap,
+    target: &Path,
+) -> bool {
+    let target_key = normalize_path_key(&target.to_string_lossy());
+    if target_key.is_empty() {
+        return false;
+    }
+    let combined = process_environment_from_snapshots(system, user, &EnvironmentMap::new());
+    let path_value = get_case_insensitive(&combined, "PATH")
+        .or_else(|| get_case_insensitive(user, "PATH"))
+        .or_else(|| get_case_insensitive(system, "PATH"));
+    split_path(path_value).into_iter().any(|entry| {
+        let expanded = expand_known_env_tokens(&entry, user, system);
+        normalize_path_key(&expanded) == target_key
+    })
+}
+
+fn expand_known_env_tokens(
+    raw: &str,
+    user: &EnvironmentMap,
+    system: &EnvironmentMap,
+) -> String {
+    let mut out = raw.to_string();
+    for key in ["USERPROFILE", "HOME", "APPDATA", "GOPATH", "GOBIN", "NPM_CONFIG_PREFIX"] {
+        let token = format!("%{key}%");
+        if let Some(val) = get_case_insensitive(user, key)
+            .or_else(|| get_case_insensitive(system, key))
+            .map(str::to_string)
+            .or_else(|| std::env::var(key).ok())
+            && out.to_ascii_lowercase().contains(&token.to_ascii_lowercase())
+        {
+            // Case-insensitive replace for Windows %VAR% references
+            let lower = out.to_ascii_lowercase();
+            let needle = token.to_ascii_lowercase();
+            if let Some(pos) = lower.find(&needle) {
+                out.replace_range(pos..pos + needle.len(), &val);
+            }
+        }
+    }
+    out
+}
+
 fn limit_evidence(items: &[String]) -> String {
     let mut output = items
         .iter()
@@ -658,5 +752,20 @@ mod tests {
                 .iter()
                 .any(|issue| issue.code == "TOOL_ENV_ALIAS_CONFLICT_RUST")
         );
+    }
+
+    #[test]
+    fn resolves_gobin_and_npm_global_dirs_and_checks_path() {
+        let mut user = EnvironmentMap::new();
+        user.insert("GOPATH".to_string(), r"D:\GoWorkspace".to_string());
+        user.insert("NPM_CONFIG_PREFIX".to_string(), r"D:\NodeGlobal".to_string());
+        user.insert("Path".to_string(), r"C:\Windows;D:\GoWorkspace\bin".to_string());
+
+        let gobin = resolve_gobin_dir(&user, &EnvironmentMap::new()).unwrap();
+        assert_eq!(gobin, PathBuf::from(r"D:\GoWorkspace\bin"));
+        assert!(path_contains_dir(&user, &EnvironmentMap::new(), &gobin));
+
+        let npm_dir = resolve_npm_global_dir(&user, &EnvironmentMap::new()).unwrap();
+        assert!(!path_contains_dir(&user, &EnvironmentMap::new(), &npm_dir));
     }
 }
